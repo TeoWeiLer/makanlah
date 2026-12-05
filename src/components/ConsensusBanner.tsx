@@ -102,9 +102,9 @@ export function ConsensusBanner({
   const handleCopyWhatsApp = async () => {
     const badgeNote =
       winner.badge_type === "muis_verified"
-        ? "✅ MUIS Halal"
+        ? "✅ Halal (MUIS Certified)"
         : winner.badge_type === "mixed_hawker"
-          ? "🍽️ Mixed Hawker (MUIS stalls available)"
+          ? "🍽️ Mixed Hawker (Halal MUIS stalls available)"
           : "📍 Verified";
 
     const vegNote = isFullyVeg
@@ -172,7 +172,7 @@ export function ConsensusBanner({
             {winner.badge_type === "muis_verified" ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                 <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                MUIS Halal
+                Halal · MUIS Certified
               </span>
             ) : winner.badge_type === "mixed_hawker" ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">

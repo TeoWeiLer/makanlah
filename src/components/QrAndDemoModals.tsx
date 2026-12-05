@@ -69,7 +69,7 @@ export function QrJoinModal({ open, onClose, roomName }: QrJoinModalProps) {
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center md:items-center p-0 md:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Scan to Join and Vote"
@@ -88,10 +88,10 @@ export function QrJoinModal({ open, onClose, roomName }: QrJoinModalProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 32, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 400, damping: 34 }}
-            className="relative z-10 w-full max-w-[390px] overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
+            className="relative z-10 w-full max-w-[440px] md:max-w-lg overflow-hidden rounded-t-3xl md:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
           >
             {/* Mobile grabber */}
-            <div className="flex justify-center pt-2.5 sm:hidden">
+            <div className="flex justify-center pt-2.5 md:hidden">
               <div className="h-1 w-10 rounded-full bg-[#E8DFD1]" />
             </div>
 
@@ -245,7 +245,7 @@ export function DemoControlsModal({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center md:items-center p-0 md:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Demo Controls"
@@ -264,10 +264,10 @@ export function DemoControlsModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 32, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 400, damping: 34 }}
-            className="relative z-10 w-full max-w-[410px] overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
+            className="relative z-10 w-full max-w-[440px] md:max-w-lg overflow-hidden rounded-t-3xl md:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
           >
             {/* Mobile grabber */}
-            <div className="flex justify-center pt-2.5 sm:hidden">
+            <div className="flex justify-center pt-2.5 md:hidden">
               <div className="h-1 w-10 rounded-full bg-[#E8DFD1]" />
             </div>
 
@@ -399,7 +399,7 @@ export function DemoControlsModal({
                       Drop Cached Demo Poll
                     </p>
                     <p className="text-[11px] text-[#9A3412]/80">
-                      Instant Bugis MUIS + Maxwell Hawker poll cards
+                      Instant Bugis Halal (MUIS) + Lau Pa Sat poll cards
                     </p>
                   </div>
                 </button>

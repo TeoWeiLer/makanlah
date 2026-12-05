@@ -19,10 +19,12 @@ export function AiSearchSequence({
   const zoneLabel = locationLabel?.trim() || "Singapore";
 
   const label = isReroll
-    ? `Finding fresh spots near ${zoneLabel}...`
+    ? needsVegetarian
+      ? `Finding fresh Halal + vegetarian spots near ${zoneLabel}...`
+      : `Finding fresh Halal spots near ${zoneLabel}...`
     : needsVegetarian
-      ? `Finding verified veg-friendly spots near ${zoneLabel}...`
-      : `Finding verified spots near ${zoneLabel}...`;
+      ? `Finding verified Halal + vegetarian spots near ${zoneLabel}...`
+      : `Finding verified Halal spots near ${zoneLabel}...`;
 
   return (
     <motion.div

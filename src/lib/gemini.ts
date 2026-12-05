@@ -946,8 +946,8 @@ function buildMixedHawkerOption(
 
   const whyHawker =
     needsVeg && hasVegStall
-      ? `${muisCount} MUIS ${muisUnitLower} + veg-friendly stalls under one roof, ~$${avgPrice}/pax.`
-      : `${muisCount} MUIS ${muisUnitLower} + non-halal favourites under one roof, ~$${avgPrice}/pax.`;
+      ? `${muisCount} Halal (MUIS) ${muisUnitLower} + veg-friendly stalls under one roof, ~$${avgPrice}/pax.`
+      : `${muisCount} Halal (MUIS) ${muisUnitLower} + non-halal favourites under one roof, ~$${avgPrice}/pax.`;
 
   return {
     id: `opt-hawker-${best.centre_name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}`,
@@ -964,7 +964,7 @@ function buildMixedHawkerOption(
     price_signal: `$${minP}–$${maxP} / pax`,
     opening_hours: "Open daily · 8:00 AM – 10:00 PM",
     vibe_tags: [
-      `${muisCount} MUIS ${muisUnitTitle}`,
+      `${muisCount} Halal (MUIS) ${muisUnitTitle}`,
       hasVegStall ? "Veg-Friendly Stalls" : "Budget Hero",
       "Everyone Wins",
     ],
@@ -1088,19 +1088,19 @@ function buildFallbackOptionFromCuratedRow(
     id: `opt-curated-${row.id.slice(0, 12)}`,
     name: row.name,
     badge_type: row.is_muis_halal ? "muis_verified" : "maps_grounded",
-    badge_label: row.is_muis_halal ? "MUIS Verified" : "Curated Pick",
+    badge_label: row.is_muis_halal ? "Halal · MUIS Certified" : "Curated Pick",
     address: row.address,
     postal_code: row.postal_code,
     lat: row.lat,
     lng: row.lng,
-    cuisine: row.cuisine || (row.is_muis_halal ? "MUIS-Certified Dining" : "Singapore Dining"),
+    cuisine: row.cuisine || (row.is_muis_halal ? "Halal (MUIS Certified)" : "Singapore Dining"),
     price_signal: priceText,
     opening_hours: "Open daily · 11:00 AM – 10:00 PM",
-    vibe_tags: vibeTags.length > 0 ? vibeTags : ["MUIS Certified", zone.label],
+    vibe_tags: vibeTags.length > 0 ? vibeTags : ["Halal (MUIS)", zone.label],
     why_it_works:
       row.group_fit_notes && row.group_fit_notes.trim().length <= 105
         ? row.group_fit_notes.trim()
-        : `${row.is_muis_halal ? "MUIS-certified" : "Curated"} ${row.cuisine || "spot"} near ${zone.label} with ${vegNote}, ${priceText}.`,
+        : `${row.is_muis_halal ? "Halal (MUIS certified)" : "Curated"} ${row.cuisine || "spot"} near ${zone.label} with ${vegNote}, ${priceText}.`,
     maps_url: buildGoogleMapsPlaceUrl(row.name, row.address, row.lat, row.lng),
     nearest_mrt: zone.mrtName,
     walking_mins: estimateWalkMins(distKm),
@@ -1132,22 +1132,22 @@ function buildFallbackOptionFromMuisRow(
     id: `opt-muis-${row.id.slice(0, 12)}`,
     name: row.outlet_name,
     badge_type: "muis_verified",
-    badge_label: "MUIS Verified",
+    badge_label: "Halal · MUIS Certified",
     address: row.address,
     postal_code: row.postal_code,
     lat: row.lat,
     lng: row.lng,
-    cuisine: row.cert_type || "MUIS-Certified Dining",
+    cuisine: row.cert_type || "Halal (MUIS Certified)",
     price_signal: constraints.budget_max_sgd
       ? `$12–$${Math.min(constraints.budget_max_sgd, 24)} / pax`
       : "$14–$24 / pax",
     opening_hours: "Open daily · 11:00 AM – 10:00 PM",
     vibe_tags: dedupeCaseInsensitive([
-      "MUIS Certified",
+      "Halal (MUIS)",
       ...(constraints.desired_vibes.slice(0, 2) || []),
       zone.label,
     ]).slice(0, 3),
-    why_it_works: `MUIS-certified spot near ${zone.label}, ${budgetNote}.`,
+    why_it_works: `Halal (MUIS certified) spot near ${zone.label}, ${budgetNote}.`,
     maps_url: buildGoogleMapsPlaceUrl(row.outlet_name, row.address, row.lat, row.lng),
     nearest_mrt: zone.mrtName,
     walking_mins: estimateWalkMins(distKm),
@@ -1549,7 +1549,7 @@ export async function recommendVerifiedSpots(params: {
           JSON.stringify(combinedShortlist, null, 2),
           "",
           "Use Google Maps grounding to verify each selected outlet's live opening hours, typical per-person SGD price signal, cuisine, nearest MRT, and real vibe.",
-          "STYLE RULE FOR why_it_works: Write 1 ultra-concise, plain, scannable sentence (MAXIMUM 15-18 words). NEVER write a paragraph. NEVER mention 'Kopi' or 'loop'.",
+          "STYLE RULE FOR why_it_works: Write 1 ultra-concise, plain, scannable sentence (MAXIMUM 15-18 words). Refer to halal certification as 'Halal (MUIS certified)' so everyone understands it. NEVER write a paragraph. NEVER mention 'Kopi' or 'loop'.",
           `Return ONLY a JSON object with key "recommendations" containing an array of ${targetRestaurantCount} items:`,
           `{`,
           `  "recommendations": [`,
@@ -1627,7 +1627,7 @@ export async function recommendVerifiedSpots(params: {
               id: `opt-curated-${matchedCurated.id.slice(0, 12)}`,
               name: matchedCurated.name,
               badge_type: matchedCurated.is_muis_halal ? "muis_verified" : "maps_grounded",
-              badge_label: matchedCurated.is_muis_halal ? "MUIS Verified" : "Curated Pick",
+              badge_label: matchedCurated.is_muis_halal ? "Halal · MUIS Certified" : "Curated Pick",
               // Preserve exact DB fields!
               address: matchedCurated.address,
               postal_code: matchedCurated.postal_code,
@@ -1636,7 +1636,7 @@ export async function recommendVerifiedSpots(params: {
               cuisine:
                 item.cuisine?.trim() ||
                 matchedCurated.cuisine ||
-                (matchedCurated.is_muis_halal ? "MUIS-Certified Dining" : "Singapore Dining"),
+                (matchedCurated.is_muis_halal ? "Halal (MUIS Certified)" : "Singapore Dining"),
               price_signal: item.price_signal?.trim() || defaultPrice,
               opening_hours: item.opening_hours?.trim() || "Open · 11:00 AM – 10:00 PM",
               vibe_tags:
@@ -1644,12 +1644,12 @@ export async function recommendVerifiedSpots(params: {
                   ? item.vibe_tags.slice(0, 3).map(String)
                   : Array.isArray(matchedCurated.vibes) && matchedCurated.vibes.length > 0
                     ? matchedCurated.vibes.slice(0, 3)
-                    : ["MUIS Certified", zone.label, "Group Friendly"],
+                    : ["Halal (MUIS)", zone.label, "Group Friendly"],
               why_it_works:
                 item.why_it_works?.trim() ||
                 (matchedCurated.group_fit_notes && matchedCurated.group_fit_notes.trim().length <= 105
                   ? matchedCurated.group_fit_notes.trim()
-                  : `${matchedCurated.is_muis_halal ? "MUIS-certified" : "Curated"} ${matchedCurated.cuisine || "spot"} near ${zone.label}, ${defaultPrice}.`),
+                  : `${matchedCurated.is_muis_halal ? "Halal (MUIS certified)" : "Curated"} ${matchedCurated.cuisine || "spot"} near ${zone.label}, ${defaultPrice}.`),
               maps_url: safeMapsUrl,
               nearest_mrt: item.nearest_mrt?.trim() || zone.mrtName,
               walking_mins:
@@ -1701,21 +1701,21 @@ export async function recommendVerifiedSpots(params: {
             id: `opt-muis-${matchedMuis.id.slice(0, 12)}`,
             name: matchedMuis.outlet_name,
             badge_type: "muis_verified",
-            badge_label: "MUIS Verified",
+            badge_label: "Halal · MUIS Certified",
             address: matchedMuis.address,
             postal_code: matchedMuis.postal_code,
             lat: matchedMuis.lat,
             lng: matchedMuis.lng,
-            cuisine: item.cuisine?.trim() || matchedMuis.cert_type || "MUIS-Certified Dining",
+            cuisine: item.cuisine?.trim() || matchedMuis.cert_type || "Halal (MUIS Certified)",
             price_signal: item.price_signal?.trim() || "$14–$24 / pax",
             opening_hours: item.opening_hours?.trim() || "Open · 11:00 AM – 10:00 PM",
             vibe_tags:
               Array.isArray(item.vibe_tags) && item.vibe_tags.length > 0
                 ? item.vibe_tags.slice(0, 3).map(String)
-                : ["MUIS Certified", zone.label, "Group Friendly"],
+                : ["Halal (MUIS)", zone.label, "Group Friendly"],
             why_it_works:
               item.why_it_works?.trim() ||
-              `MUIS-certified spot near ${zone.label} fitting the group's budget and vibes.`,
+              `Halal (MUIS certified) spot near ${zone.label} fitting the group's budget and vibes.`,
             maps_url: safeMapsUrl,
             nearest_mrt: item.nearest_mrt?.trim() || zone.mrtName,
             walking_mins:

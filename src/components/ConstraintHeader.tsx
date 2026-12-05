@@ -13,6 +13,7 @@ export interface ConstraintHeaderProps {
   kopiMood: KopiMood;
   isAnalyzing: boolean;
   isJudgeView: boolean;
+  hideDesktopBrand?: boolean;
   onOpenProfiles: () => void;
   onOpenQr: () => void;
   onOpenDemoControls: () => void;
@@ -68,6 +69,7 @@ export function ConstraintHeader({
   constraints,
   kopiMood,
   isJudgeView,
+  hideDesktopBrand = false,
   onOpenProfiles,
   onOpenQr,
   onOpenDemoControls,
@@ -159,11 +161,13 @@ export function ConstraintHeader({
   return (
     <header className="sticky top-0 z-30 shrink-0 bg-white/95 backdrop-blur-md border-b border-[#E8DFD1] shadow-[0_2px_12px_rgba(31,26,23,0.06)]">
       {/* Top Row: Brand Identity + Actions */}
-      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 lg:px-6 lg:py-3">
         <button
           type="button"
           onClick={handleRoomIdentityTap}
-          className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-1 py-0.5 text-left transition-colors hover:bg-[#FAF6F0] active:scale-[0.99]"
+          className={`group flex min-w-0 flex-1 items-center gap-2.5 rounded-2xl px-1 py-0.5 text-left transition-colors hover:bg-[#FAF6F0] active:scale-[0.99] ${
+            hideDesktopBrand ? "lg:hidden" : ""
+          }`}
           aria-label="Open group profiles"
         >
           <div className="flex shrink-0 items-center justify-center rounded-xl bg-[#FFF2EC] p-0.5 border border-[#FAD7C8]">
@@ -182,6 +186,26 @@ export function ConstraintHeader({
             </div>
           </div>
         </button>
+
+        {hideDesktopBrand && (
+          <div className="hidden lg:flex min-w-0 flex-1 items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[14px] font-bold tracking-tight text-[#1F1A17]">
+                Group Chat &amp; Polls
+              </p>
+              <button
+                type="button"
+                onClick={handleRoomIdentityTap}
+                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#6E6259] hover:text-[#E04F26] transition-colors"
+              >
+                <span>{memberCount} members</span>
+                <span aria-hidden="true">·</span>
+                <span>Manage profiles</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Right Controls */}
         <div className="flex shrink-0 items-center gap-1.5">
@@ -212,7 +236,11 @@ export function ConstraintHeader({
 
       {/* Clean Scannable Active Meal Filter Strip */}
       {hasAnyPills && (
-        <div className="border-t border-[#F2EAE0] bg-[#FAF6F0]/85 px-3.5 py-2">
+        <div
+          className={`border-t border-[#F2EAE0] bg-[#FAF6F0]/85 px-3.5 py-2 lg:px-6 ${
+            hideDesktopBrand ? "lg:hidden" : ""
+          }`}
+        >
           <div
             className="no-scrollbar flex items-center gap-1.5 overflow-x-auto"
             aria-label="Active meal filters"
@@ -229,7 +257,7 @@ export function ConstraintHeader({
                   className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#BBF7D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]"
                 >
                   <span aria-hidden="true">🔒</span>
-                  <span>MUIS Halal</span>
+                  <span>Halal (MUIS)</span>
                 </motion.span>
               )}
 

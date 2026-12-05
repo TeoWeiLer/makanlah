@@ -711,7 +711,7 @@ export function Map3DSheet({
             exit={{ y: "100%", opacity: 0.85 }}
             transition={{ type: "spring", stiffness: 320, damping: 32 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex h-[90dvh] md:h-[min(780px,90dvh)] w-full max-w-[540px] flex-col overflow-hidden rounded-t-[28px] md:rounded-[28px] border border-[#EDE4D8] bg-[#FAF6F0] shadow-[0_24px_70px_rgba(31,26,23,0.28)]"
+            className="relative flex h-[90dvh] md:h-[min(780px,90dvh)] lg:h-[82vh] w-full max-w-[540px] lg:max-w-4xl flex-col overflow-hidden rounded-t-[28px] md:rounded-[28px] border border-[#EDE4D8] bg-[#FAF6F0] shadow-[0_24px_70px_rgba(31,26,23,0.28)]"
           >
             {/* Top Bar + Terracotta-Red Venue Selector Pills */}
             <div className="z-20 shrink-0 border-b border-[#EDE4D8] bg-white px-4 pt-3 pb-3">
@@ -798,7 +798,7 @@ export function Map3DSheet({
                     {selectedOption.badge_type === "muis_verified" ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                         <ShieldCheck className="h-3 w-3" />
-                        MUIS Halal
+                        Halal · MUIS Certified
                       </span>
                     ) : selectedOption.badge_type === "mixed_hawker" ? (
                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">

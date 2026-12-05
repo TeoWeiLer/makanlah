@@ -184,11 +184,11 @@ function PollOptionCard({
                 <>
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                     <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                    MUIS Halal
+                    Halal · MUIS Certified
                   </span>
                   {certNumber && (
                     <span
-                      title={`MUIS Certificate ${certNumber}`}
+                      title={`MUIS Halal Certificate ${certNumber}`}
                       className="inline-flex items-center rounded-full border border-[#EDE4D8] bg-[#FAF6F0] px-2 py-0.5 font-mono text-[10px] font-medium text-[#6E6259]"
                     >
                       Cert #{certNumber.replace(/^#/, "")}
@@ -291,8 +291,8 @@ function PollOptionCard({
                 >
                   <span className="inline-flex items-center gap-1.5">
                     <Utensils className="h-3 w-3 text-amber-700" />
-                    Stalls: {muisStalls.length} MUIS · {nonHalalStalls.length}{" "}
-                    Non-Halal
+                    Stalls: {muisStalls.length} Halal (MUIS) ·{" "}
+                    {nonHalalStalls.length} Non-Halal
                   </span>
                   {stallsExpanded ? (
                     <ChevronUp className="h-3.5 w-3.5 text-[#6E6259]" />
@@ -319,7 +319,7 @@ function PollOptionCard({
                             <div className="flex items-center gap-1.5 flex-wrap">
                               {stall.is_muis_halal ? (
                                 <span className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
-                                  MUIS
+                                  Halal (MUIS)
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center rounded bg-stone-100 border border-stone-200 px-1.5 py-0.5 text-[9px] font-semibold text-stone-600">
@@ -534,7 +534,7 @@ export function PollCardList({
         </span>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 items-start">
         {poll.options.map((option, idx) => (
           <PollOptionCard
             key={option.id}

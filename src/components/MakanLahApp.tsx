@@ -7,8 +7,11 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  MoreHorizontal,
+  QrCode,
   RefreshCw,
   Send,
+  Smartphone,
   UserPlus,
 } from "lucide-react";
 import type {
@@ -103,7 +106,7 @@ function isMuisHalalProfile(profile?: Profile | null): boolean {
 function getProfileQuickTags(profile: Profile): string[] {
   const tags: string[] = [];
   if (isMuisHalalProfile(profile)) {
-    tags.push("MUIS Halal");
+    tags.push("Halal (MUIS)");
   }
   const hc = profile.hard_constraints;
   const hcList: string[] = Array.isArray(hc)
@@ -1083,78 +1086,352 @@ export function MakanLahApp() {
     );
   };
 
+  const constraintsExt = constraints as ActiveConstraints & {
+    needs_vegetarian?: boolean;
+    vegetarian_mode?: "none" | "veg_options" | "fully_vegetarian" | string;
+  };
   const needsVeg = Boolean(
-    (
-      constraints as ActiveConstraints & {
-        needs_vegetarian?: boolean;
-        vegetarian_mode?: string;
-      }
-    ).needs_vegetarian ||
-      ((
-        constraints as ActiveConstraints & {
-          vegetarian_mode?: string;
-        }
-      ).vegetarian_mode &&
-        (
-          constraints as ActiveConstraints & {
-            vegetarian_mode?: string;
-          }
-        ).vegetarian_mode !== "none")
+    constraintsExt.needs_vegetarian ||
+      (constraintsExt.vegetarian_mode &&
+        constraintsExt.vegetarian_mode !== "none")
   );
+  const hardLocksUpper = useMemo(
+    () => (constraints.hard_constraints ?? []).map((h) => String(h).toUpperCase()),
+    [constraints.hard_constraints]
+  );
+  const hasMuisLock =
+    hardLocksUpper.some((h) => h.includes("MUIS") || h.includes("HALAL")) ||
+    profiles.some((p) => isMuisHalalProfile(p));
+  const hasVegLock =
+    needsVeg || hardLocksUpper.some((h) => h.includes("VEGETARIAN"));
+  const vegModeLabel =
+    constraintsExt.vegetarian_mode === "fully_vegetarian"
+      ? "🌱 100% Veg"
+      : "🥗 Veg Options";
+  const extraSilentLocks = useMemo(() => {
+    const locks: string[] = [];
+    if (hardLocksUpper.some((h) => h.includes("NO_PORK"))) locks.push("🚫 No Pork");
+    if (hardLocksUpper.some((h) => h.includes("NO_BEEF"))) locks.push("🚫 No Beef");
+    if (hardLocksUpper.some((h) => h.includes("NO_SEAFOOD")))
+      locks.push("🚫 No Seafood");
+    return locks;
+  }, [hardLocksUpper]);
+
+  const activeFilterSummary = useMemo(() => {
+    const items: string[] = [];
+    if (hasMuisLock) items.push("Halal (MUIS)");
+    if (hasVegLock)
+      items.push(
+        constraintsExt.vegetarian_mode === "fully_vegetarian"
+          ? "100% Veg"
+          : "Veg Options"
+      );
+    if (constraints.location_anchor) items.push(constraints.location_anchor);
+    if (constraints.budget_max_sgd) items.push(`< $${constraints.budget_max_sgd}`);
+    return items.join(" · ");
+  }, [
+    hasMuisLock,
+    hasVegLock,
+    constraintsExt.vegetarian_mode,
+    constraints.location_anchor,
+    constraints.budget_max_sgd,
+  ]);
 
   return (
-    <main className="relative flex min-h-[100dvh] w-full items-center justify-center bg-[#F2EAE0] text-[#1F1A17] overflow-hidden">
-      {/* Centered Mobile App Shell on Desktop, Full-Bleed on Phones */}
-      <div className="relative z-10 flex h-[100dvh] w-full max-w-[440px] flex-col overflow-hidden bg-[#FAF6F0] md:mx-auto md:my-auto md:h-[min(860px,94dvh)] md:rounded-[32px] md:border md:border-[#EDE4D8] md:shadow-[0_24px_70px_rgba(31,26,23,0.12)]">
-        {/* Clean Grab-Style Sticky Header */}
-        <ConstraintHeader
-          roomName={room.name}
-          profiles={profiles}
-          constraints={constraints}
-          kopiMood={kopiMood}
-          isAnalyzing={isAnalyzing}
-          isJudgeView={isJudgeView}
-          onOpenProfiles={() => setShowProfilesModal(true)}
-          onOpenQr={() => setShowQrModal(true)}
-          onOpenDemoControls={() => setShowDemoModal(true)}
-        />
+    <main className="relative flex min-h-[100dvh] w-full items-center justify-center bg-[#F2EAE0] text-[#1F1A17] lg:p-5 overflow-hidden">
+      {/* Mobile: Full-Bleed Single Column | Desktop (lg+): Spacious 2-Column Foodie.Id Web App */}
+      <div className="relative z-10 flex h-[100dvh] w-full flex-col overflow-hidden bg-[#FAF6F0] lg:mx-auto lg:my-auto lg:grid lg:h-[min(92vh,880px)] lg:max-w-[1280px] lg:grid-cols-[330px_1fr] lg:rounded-[28px] lg:border lg:border-[#E8DFD1] lg:shadow-[0_12px_40px_rgba(31,26,23,0.08)]">
+        {/* LEFT DESKTOP SIDEBAR (lg+) */}
+        <aside className="hidden lg:flex flex-col border-r border-[#E8DFD1] bg-white p-5 gap-5 overflow-y-auto">
+          {/* Brand Block */}
+          <div className="flex items-center gap-3">
+            <div className="shrink-0">
+              <KopiMascot mood={kopiMood} size={44} />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg font-extrabold tracking-tight text-[#1F1A17] truncate">
+                {room.name || "MakanLah!"}
+              </h1>
+              <p className="text-xs text-[#6E6259]">Group dining, sorted.</p>
+            </div>
+          </div>
 
-        {/* Compact Voter Bar when joined via QR / direct link */}
-        {isJudgeView && activeProfile && !showJoinPicker && (
-          <div className="flex items-center justify-between border-b border-[#EFE7DA] bg-[#FFF2EC]/80 px-3.5 py-1.5 text-[11px] text-[#1F1A17]">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <span>{activeProfile.avatar_emoji}</span>
-              Voting as <strong>{activeProfile.name}</strong>
-            </span>
+          {/* Active Meal Filters Card */}
+          <div className="rounded-[20px] border border-[#EDE4D8] bg-[#FAF6F0] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#6E6259]">
+                Active Meal Filters
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {hasMuisLock && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                  🔒 Halal (MUIS)
+                </span>
+              )}
+              {hasVegLock && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-[11px] font-semibold text-green-700">
+                  {vegModeLabel}
+                </span>
+              )}
+              {extraSilentLocks.map((lock) => (
+                <span
+                  key={lock}
+                  className="inline-flex items-center rounded-full border border-[#FAD7C8] bg-[#FFF2EC] px-2.5 py-1 text-[11px] font-semibold text-[#B33714]"
+                >
+                  {lock}
+                </span>
+              ))}
+              {constraints.location_anchor && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FAD7C8] bg-[#FFF2EC] px-2.5 py-1 text-[11px] font-semibold text-[#B33714]">
+                  📍 {constraints.location_anchor}
+                </span>
+              )}
+              {typeof constraints.budget_max_sgd === "number" && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#FAD7C8] bg-[#FFF2EC] px-2.5 py-1 text-[11px] font-semibold text-[#B33714]">
+                  💰 &lt; ${constraints.budget_max_sgd}
+                </span>
+              )}
+              {constraints.wants_hawker && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
+                  🍽️ Hawker
+                </span>
+              )}
+              {(constraints.vetoed_cuisines ?? []).map((veto) => (
+                <span
+                  key={veto}
+                  className="inline-flex items-center rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#6E6259]"
+                >
+                  🚫 No {veto}
+                </span>
+              ))}
+              {(constraints.desired_vibes ?? []).slice(0, 2).map((vibe) => (
+                <span
+                  key={vibe}
+                  className="inline-flex items-center rounded-full border border-[#EDE4D8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#6E6259]"
+                >
+                  ✨ {vibe}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Group Members Inline List */}
+          <div className="flex-1 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#6E6259]">
+                Group Members ({profiles.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowProfilesModal(true)}
+                className="inline-flex items-center gap-1 rounded-full bg-[#FFF2EC] border border-[#FAD7C8] px-2.5 py-1 text-[11px] font-bold text-[#E04F26] transition hover:bg-[#FFE6DA] cursor-pointer"
+              >
+                <UserPlus className="h-3 w-3" />
+                Add Profile
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {profiles.map((profile) => {
+                const tags = getProfileQuickTags(profile);
+                const isCurrent = profile.id === activeUserId;
+                return (
+                  <button
+                    key={profile.id}
+                    type="button"
+                    onClick={() => {
+                      if (!isJudgeView) setActiveUserId(profile.id);
+                      else setShowProfilesModal(true);
+                    }}
+                    className={`flex w-full items-start gap-2.5 rounded-[18px] border p-2.5 text-left transition cursor-pointer ${
+                      isCurrent
+                        ? "border-[#FAD7C8] bg-[#FFF2EC]/65"
+                        : "border-[#EDE4D8] bg-white hover:bg-[#FAF6F0]"
+                    }`}
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#EDE4D8] bg-[#FAF6F0] text-base">
+                      {profile.avatar_emoji}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold text-[#1F1A17] truncate">
+                          {profile.name}
+                        </span>
+                        {isCurrent && (
+                          <span className="shrink-0 rounded-full bg-[#E04F26] px-1.5 py-0.5 text-[9px] font-bold text-white">
+                            Active
+                          </span>
+                        )}
+                      </div>
+                      {tags.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                tag === "Halal (MUIS)"
+                                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                  : tag === "Vegetarian"
+                                    ? "bg-green-50 text-green-700 border border-green-200"
+                                    : "bg-[#FAF6F0] text-[#6E6259] border border-[#EDE4D8]"
+                              }`}
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Join on Phone Bottom Card */}
+          <div className="mt-auto rounded-[20px] border border-[#EDE4D8] bg-[#FAF6F0] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Smartphone className="h-4 w-4 text-[#E04F26]" />
+                <span className="text-xs font-bold text-[#1F1A17]">
+                  Join on Phone
+                </span>
+              </div>
+              {!isJudgeView && (
+                <button
+                  type="button"
+                  onClick={() => setShowDemoModal(true)}
+                  title="Demo Controls"
+                  aria-label="Open Demo Controls"
+                  className="flex h-7 w-7 items-center justify-center rounded-full border border-[#EDE4D8] bg-white text-[#6E6259] hover:text-[#1F1A17] hover:bg-[#F2EAE0] transition cursor-pointer"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <p className="text-[11px] leading-snug text-[#6E6259]">
+              Scan the live QR code so friends can pick their profile &amp; vote
+              together.
+            </p>
             <button
               type="button"
-              onClick={() => setShowJoinPicker(true)}
-              className="font-semibold text-[#E04F26] hover:text-[#C63D19] transition cursor-pointer"
+              onClick={() => setShowQrModal(true)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#E04F26] px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#C63D19] active:scale-[0.98] cursor-pointer"
             >
-              Switch
+              <QrCode className="h-3.5 w-3.5" />
+              Show Live QR Code
             </button>
           </div>
-        )}
+        </aside>
 
-        {/* Toast Banner */}
-        <AnimatePresence>
-          {toastMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              className="pointer-events-none absolute left-3 right-3 top-[118px] z-30 flex justify-center"
-            >
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#E8DFD1] bg-[#1F1A17] px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg">
-                <RefreshCw className="h-3.5 w-3.5 text-[#FDE68A]" />
-                <span>{toastMessage}</span>
+        {/* RIGHT MAIN CHAT & POLL WORKSPACE (Full-bleed on Mobile, Main Column on Desktop) */}
+        <div className="relative flex flex-1 flex-col min-w-0 h-full bg-[#FAF6F0] overflow-hidden">
+          {/* Mobile Sticky Header (< lg) */}
+          <div className="lg:hidden">
+            <ConstraintHeader
+              roomName={room.name}
+              profiles={profiles}
+              constraints={constraints}
+              kopiMood={kopiMood}
+              isAnalyzing={isAnalyzing}
+              isJudgeView={isJudgeView}
+              onOpenProfiles={() => setShowProfilesModal(true)}
+              onOpenQr={() => setShowQrModal(true)}
+              onOpenDemoControls={() => setShowDemoModal(true)}
+            />
+          </div>
+
+          {/* Clean Compact Desktop Top Bar (lg+) */}
+          <header className="hidden lg:flex shrink-0 items-center justify-between gap-4 border-b border-[#E8DFD1] bg-white/90 px-6 py-3.5 backdrop-blur-sm">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-[#1F1A17]">
+                  Group Chat &amp; Shortlist
+                </span>
+                {activeProfile && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#FAD7C8] bg-[#FFF2EC] px-2.5 py-0.5 text-[11px] font-semibold text-[#B33714]">
+                    <span>{activeProfile.avatar_emoji}</span>
+                    {isJudgeView ? "Voting" : "Chatting"} as{" "}
+                    {activeProfile.name}
+                  </span>
+                )}
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              {activeFilterSummary && (
+                <p className="text-[11px] text-[#6E6259] mt-0.5 truncate">
+                  {activeFilterSummary}
+                </p>
+              )}
+            </div>
 
-        {/* Scrollable Chat + Poll Timeline */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3 scroll-smooth">
+            <div className="flex items-center gap-2 shrink-0">
+              {isJudgeView && (
+                <button
+                  type="button"
+                  onClick={() => setShowJoinPicker(true)}
+                  className="rounded-full border border-[#FAD7C8] bg-[#FFF2EC] px-3 py-1.5 text-xs font-bold text-[#E04F26] hover:bg-[#FFE6DA] transition cursor-pointer"
+                >
+                  Switch Profile
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowQrModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#EDE4D8] bg-[#FAF6F0] px-3 py-1.5 text-xs font-semibold text-[#1F1A17] hover:bg-[#F2EAE0] transition cursor-pointer"
+              >
+                <QrCode className="h-3.5 w-3.5 text-[#E04F26]" />
+                QR Join
+              </button>
+              {!isJudgeView && (
+                <button
+                  type="button"
+                  onClick={() => setShowDemoModal(true)}
+                  aria-label="Demo Controls"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-[#EDE4D8] bg-[#FAF6F0] text-[#6E6259] hover:text-[#1F1A17] hover:bg-[#F2EAE0] transition cursor-pointer"
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+          </header>
+
+          {/* Compact Mobile Voter Bar when joined via QR / direct link */}
+          {isJudgeView && activeProfile && !showJoinPicker && (
+            <div className="lg:hidden flex items-center justify-between border-b border-[#EFE7DA] bg-[#FFF2EC]/80 px-3.5 py-1.5 text-[11px] text-[#1F1A17]">
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span>{activeProfile.avatar_emoji}</span>
+                Voting as <strong>{activeProfile.name}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowJoinPicker(true)}
+                className="font-semibold text-[#E04F26] hover:text-[#C63D19] transition cursor-pointer"
+              >
+                Switch
+              </button>
+            </div>
+          )}
+
+          {/* Toast Banner */}
+          <AnimatePresence>
+            {toastMessage && (
+              <motion.div
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                className="pointer-events-none absolute left-3 right-3 top-[118px] lg:top-[72px] z-30 flex justify-center"
+              >
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#E8DFD1] bg-[#1F1A17] px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg">
+                  <RefreshCw className="h-3.5 w-3.5 text-[#FDE68A]" />
+                  <span>{toastMessage}</span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Scrollable Chat + Poll Timeline */}
+          <div className="flex-1 overflow-y-auto scroll-smooth">
+            <div className="max-w-3xl mx-auto w-full px-4 lg:px-6 py-4 space-y-3.5">
           {isLoadingRoom ? (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-[#6E6259]">
               <KopiMascot mood="searching" size={48} />
@@ -1263,8 +1540,8 @@ export function MakanLahApp() {
                             <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold text-[#6E6259]">
                               <span>{sender?.name ?? msg.sender_id}</span>
                               {isMuisHalalProfile(sender) && (
-                                <span className="rounded bg-emerald-50 border border-emerald-200 px-1 py-0.2 text-[9px] font-semibold text-emerald-700">
-                                  MUIS
+                                <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 text-[9px] font-semibold text-emerald-700">
+                                  Halal (MUIS)
                                 </span>
                               )}
                             </div>
@@ -1334,10 +1611,12 @@ export function MakanLahApp() {
               <div ref={scrollEndRef} className="h-1" />
             </>
           )}
-        </div>
+            </div>
+          </div>
 
-        {/* Bottom Composer + Horizontal Scrollable Persona Switcher */}
-        <div className="shrink-0 border-t border-[#E8DFD1] bg-white px-3 pt-2.5 pb-3 space-y-2">
+          {/* Bottom Composer + Horizontal Scrollable Persona Switcher */}
+          <div className="shrink-0 border-t border-[#E8DFD1] bg-white px-3 lg:px-6 pt-2.5 pb-3">
+            <div className="max-w-3xl mx-auto w-full space-y-2">
           {/* Subtle quick trigger when user has chatted but CTA not shown yet */}
           {!showProactiveNudge &&
             !hasOpenOrConsensusPoll &&
@@ -1411,6 +1690,8 @@ export function MakanLahApp() {
               })}
             </div>
           )}
+            </div>
+          </div>
         </div>
 
         {/* QR Join Persona Picker Overlay (?join=1 or "Switch") */}
@@ -1471,7 +1752,7 @@ export function MakanLahApp() {
                                   <span
                                     key={tag}
                                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                      tag === "MUIS Halal"
+                                      tag === "Halal (MUIS)"
                                         ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                         : tag === "Vegetarian"
                                           ? "bg-green-50 text-green-700 border border-green-200"

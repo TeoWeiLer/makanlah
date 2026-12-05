@@ -59,7 +59,7 @@ const VIBE_OPTIONS = [
 ] as const;
 
 const SILENT_REQUIREMENT_OPTIONS = [
-  { key: "MUIS_HALAL", label: "MUIS Halal", emoji: "🔒", tone: "emerald" as const },
+  { key: "MUIS_HALAL", label: "Halal (MUIS Certified)", emoji: "🔒", tone: "emerald" as const },
   { key: "VEGETARIAN", label: "Vegetarian", emoji: "🌱", tone: "green" as const },
   { key: "NO_PORK", label: "No Pork", emoji: "🚫", tone: "red" as const },
   { key: "NO_BEEF", label: "No Beef", emoji: "🚫", tone: "red" as const },
@@ -253,7 +253,7 @@ export function GroupProfilesModal({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center md:items-center p-0 md:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Group Profiles"
@@ -268,16 +268,16 @@ export function GroupProfilesModal({
             className="fixed inset-0 bg-[#1F1A17]/45 backdrop-blur-[2px]"
           />
 
-          {/* Grab-style Crisp White Bottom Sheet */}
+          {/* Foodie.Id Crisp White Bottom Sheet (Mobile) / Centered Dialog (Desktop) */}
           <motion.div
             initial={{ opacity: 0, y: 40, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 32, scale: 0.98 }}
             transition={{ type: "spring", stiffness: 400, damping: 34 }}
-            className="relative z-10 flex max-h-[88dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
+            className="relative z-10 flex max-h-[88dvh] w-full max-w-[440px] md:max-w-lg flex-col overflow-hidden rounded-t-3xl md:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
           >
             {/* Mobile grabber bar */}
-            <div className="flex justify-center pt-2.5 sm:hidden">
+            <div className="flex justify-center pt-2.5 md:hidden">
               <div className="h-1 w-10 rounded-full bg-[#E8DFD1]" />
             </div>
 
