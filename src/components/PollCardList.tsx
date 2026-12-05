@@ -25,7 +25,6 @@ export interface PollCardListProps {
   activeUserId: string;
   isVoting: boolean;
   onVote: (pollId: string, optionId: string, vote: VoteType) => void;
-  onLockSpot?: (pollId: string, optionId: string) => void;
   onOpen3DMap: (option: PollOption, allOptions: PollOption[]) => void;
   consensusOptionId?: string | null;
 }
@@ -48,7 +47,6 @@ function PollOptionCard({
   isVoting,
   isWinner,
   onVote,
-  onLockSpot,
   onOpen3DMap,
 }: {
   option: PollOption;
@@ -60,7 +58,6 @@ function PollOptionCard({
   isVoting: boolean;
   isWinner: boolean;
   onVote: (pollId: string, optionId: string, vote: VoteType) => void;
-  onLockSpot?: (pollId: string, optionId: string) => void;
   onOpen3DMap: (option: PollOption, allOptions: PollOption[]) => void;
 }) {
   const [hearts, setHearts] = useState<HeartBurst[]>([]);
@@ -501,19 +498,6 @@ function PollOptionCard({
               Love
             </button>
           </div>
-
-          {/* 1-Tap Solo Organizer Lock Button */}
-          {!isLocked && onLockSpot && (
-            <button
-              type="button"
-              disabled={isVoting}
-              onClick={() => onLockSpot(poll.id, option.id)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#FAD7C8] bg-[#FFF2EC] py-2 text-xs font-bold text-[#E04F26] transition hover:bg-[#E04F26] hover:border-[#E04F26] hover:text-white active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <Check className="h-3.5 w-3.5" />
-              Pick Spot ✓
-            </button>
-          )}
         </div>
       </motion.div>
     </motion.div>
@@ -527,7 +511,6 @@ export function PollCardList({
   activeUserId,
   isVoting,
   onVote,
-  onLockSpot,
   onOpen3DMap,
   consensusOptionId,
 }: PollCardListProps) {
@@ -566,7 +549,6 @@ export function PollCardList({
               consensusOptionId && consensusOptionId === option.id
             )}
             onVote={onVote}
-            onLockSpot={onLockSpot}
             onOpen3DMap={onOpen3DMap}
           />
         ))}

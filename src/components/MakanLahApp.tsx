@@ -340,7 +340,6 @@ export function MakanLahApp() {
   const [isTriggeringFallback, setIsTriggeringFallback] = useState(false);
   const [isAddingProfile, setIsAddingProfile] = useState(false);
   const [isStartingSwapPoll, setIsStartingSwapPoll] = useState(false);
-  const [showDemoSwitcher, setShowDemoSwitcher] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showProfilesModal, setShowProfilesModal] = useState(false);
@@ -1223,91 +1222,6 @@ export function MakanLahApp() {
     [activeUserId, handleRecommend, showToast]
   );
 
-  // 1-Tap Solo Organizer Spot Lock
-  const handleLockSpot = useCallback(
-    async (pollId: string, optionId: string) => {
-      const targetPoll = pollsRef.current.find((p) => p.id === pollId);
-      if (!targetPoll) return;
-
-      const userId = activeUserId;
-      const optimisticVotes = [
-        ...votesRef.current.filter(
-          (v) =>
-            !(
-              v.poll_id === pollId &&
-              v.user_id === userId &&
-              v.option_id === optionId
-            )
-        ),
-        {
-          poll_id: pollId,
-          user_id: userId,
-          option_id: optionId,
-          vote: "love" as VoteType,
-        },
-      ];
-      setVotes(optimisticVotes);
-      setPolls((prev) =>
-        prev.map((p) =>
-          p.id === pollId
-            ? { ...p, status: "consensus", winning_option_id: optionId }
-            : p
-        )
-      );
-      setConsensusMap((prev) => ({ ...prev, [pollId]: optionId }));
-      setIsVoting(true);
-
-      try {
-        const res = await fetch("/api/vote", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            pollId,
-            userId,
-            optionId,
-            vote: "love",
-            lockImmediately: true,
-            memberIds: profilesRef.current.map((p) => p.id),
-            currentVotes: optimisticVotes.filter((v) => v.poll_id === pollId),
-            options: targetPoll.options,
-          }),
-        });
-
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as {
-          votes?: PollVote[];
-          status?: string;
-          consensusOptionId?: string | null;
-        };
-
-        if (Array.isArray(data.votes)) {
-          setVotes((prev) => [
-            ...prev.filter((v) => v.poll_id !== pollId),
-            ...data.votes!,
-          ]);
-        }
-        if (data.status) {
-          setPolls((prev) =>
-            prev.map((p) =>
-              p.id === pollId ? { ...p, status: data.status! } : p
-            )
-          );
-        }
-        if (data.consensusOptionId) {
-          setConsensusMap((prev) => ({
-            ...prev,
-            [pollId]: data.consensusOptionId!,
-          }));
-        }
-      } catch {
-        // Optimistic lock already applied locally
-      } finally {
-        setIsVoting(false);
-      }
-    },
-    [activeUserId]
-  );
-
   // Open 3D Fly-To Map Sheet
   const handleOpen3DMap = useCallback(
     (option: PollOption, allOptions: PollOption[]) => {
@@ -1418,7 +1332,6 @@ export function MakanLahApp() {
           activeUserId={activeUserId}
           isVoting={isVoting}
           onVote={handleVote}
-          onLockSpot={handleLockSpot}
           onOpen3DMap={handleOpen3DMap}
           consensusOptionId={winnerId}
         />
@@ -1589,7 +1502,7 @@ export function MakanLahApp() {
                     key={profile.id}
                     type="button"
                     onClick={() => {
-                      if (!isJudgeView && showDemoSwitcher) {
+                      if (!isJudgeView) {
                         setActiveUserId(profile.id);
                       } else {
                         setShowProfilesModal(true);
@@ -1673,22 +1586,6 @@ export function MakanLahApp() {
               <QrCode className="h-3.5 w-3.5" />
               Show Live QR Code
             </button>
-            {!isJudgeView && (
-              <button
-                type="button"
-                onClick={() => setShowDemoSwitcher((v) => !v)}
-                className="flex w-full items-center justify-between rounded-xl border border-[#EDE4D8] bg-white px-3 py-1.5 text-[11px] font-medium text-[#6E6259] hover:text-[#1F1A17] transition cursor-pointer"
-              >
-                <span>Demo Persona Switcher</span>
-                <span
-                  className={`font-bold ${
-                    showDemoSwitcher ? "text-[#E04F26]" : "text-[#9A8E83]"
-                  }`}
-                >
-                  {showDemoSwitcher ? "On" : "Off"}
-                </span>
-              </button>
-            )}
           </div>
         </aside>
 
@@ -1996,24 +1893,25 @@ export function MakanLahApp() {
             </div>
           </div>
 
-          {/* Bottom Composer + Optional Demo Persona Switcher */}
+          {/* Bottom Composer + Horizontal Scrollable Persona Switcher */}
           <div className="shrink-0 border-t border-[#E8DFD1] bg-white px-3 lg:px-6 pt-2.5 pb-3">
             <div className="max-w-3xl mx-auto w-full space-y-2">
-              {/* Always-Ready Find Makan Spots CTA right above composer once >= 1 message sent */}
-              {!hasOpenOrConsensusPoll &&
-                !isSearching &&
-                textMessageCount >= 1 && (
-                  <div className="flex items-center justify-end">
-                    <button
-                      type="button"
-                      onClick={() => handleRecommend({ useFallback: false })}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#E04F26] px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#C63D19] active:scale-95 cursor-pointer"
-                    >
-                      <span>Find Makan Spots</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
+          {/* Subtle quick trigger when user has chatted but CTA not shown yet */}
+          {!showProactiveNudge &&
+            !hasOpenOrConsensusPoll &&
+            !isSearching &&
+            textMessageCount > 0 && (
+              <div className="flex justify-end px-1">
+                <button
+                  type="button"
+                  onClick={() => handleRecommend({ useFallback: false })}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#E04F26] hover:text-[#C63D19] transition cursor-pointer"
+                >
+                  Find spots
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            )}
 
           {/* Chat Input Form */}
           <form onSubmit={handleSubmitForm} className="flex items-center gap-2">
@@ -2035,8 +1933,8 @@ export function MakanLahApp() {
             </button>
           </form>
 
-          {/* Horizontal Scrollable Persona Switcher (Hidden by default; opt-in via Demo Persona Switcher toggle) */}
-          {!isJudgeView && showDemoSwitcher && profiles.length > 0 && (
+          {/* Horizontal Scrollable Persona Switcher (Hidden in QR/Judge View) */}
+          {!isJudgeView && profiles.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
               {profiles.map((profile) => {
                 const isActive = profile.id === activeUserId;

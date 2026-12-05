@@ -188,8 +188,6 @@ export interface DemoControlsModalProps {
   onResetRoom: () => Promise<void>;
   onTriggerFallback: () => Promise<void>;
   onFireDemoScript?: () => Promise<void>;
-  showDemoSwitcher?: boolean;
-  onToggleDemoSwitcher?: () => void;
   mode: "supabase" | "demo_local";
   hasGeminiKey: boolean;
   hasGoogleMapsKey: boolean;
@@ -203,8 +201,6 @@ export function DemoControlsModal({
   onResetRoom,
   onTriggerFallback,
   onFireDemoScript,
-  showDemoSwitcher = false,
-  onToggleDemoSwitcher,
   mode,
   hasGeminiKey,
   hasGoogleMapsKey,
@@ -362,34 +358,6 @@ export function DemoControlsModal({
 
               {/* Action Buttons */}
               <div className="space-y-2">
-                {onToggleDemoSwitcher && (
-                  <button
-                    type="button"
-                    onClick={onToggleDemoSwitcher}
-                    className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E8DFD1] bg-white px-4 py-3 text-left transition-colors hover:bg-[#FAF6F0] active:scale-[0.99]"
-                  >
-                    <div>
-                      <p className="text-[13px] font-bold text-[#1F1A17]">
-                        Multi-Persona Demo Switcher
-                      </p>
-                      <p className="text-[11px] text-[#6E6259]">
-                        Show bottom bar to simulate multiple friends chatting
-                      </p>
-                    </div>
-                    <span
-                      className={`inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-                        showDemoSwitcher ? "bg-[#E04F26]" : "bg-[#DDD2C2]"
-                      }`}
-                    >
-                      <span
-                        className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
-                          showDemoSwitcher ? "translate-x-5" : "translate-x-0"
-                        }`}
-                      />
-                    </span>
-                  </button>
-                )}
-
                 {onFireDemoScript && (
                   <button
                     type="button"
