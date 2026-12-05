@@ -6,10 +6,10 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   RefreshCw,
   Send,
-  ShieldCheck,
-  Sparkles,
+  UserPlus,
 } from "lucide-react";
 import type {
   ActiveConstraints,
@@ -33,18 +33,20 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { KopiMascot } from "./KopiMascot";
 import { ConstraintHeader } from "./ConstraintHeader";
 import { AiSearchSequence } from "./AiSearchSequence";
-import { GroupProfilesModal } from "./GroupProfilesModal";
+import {
+  GroupProfilesModal,
+  type NewProfileInput,
+} from "./GroupProfilesModal";
 import { DemoControlsModal, QrJoinModal } from "./QrAndDemoModals";
 import { PollCardList } from "./PollCardList";
 import { ConsensusBanner } from "./ConsensusBanner";
 import { Map3DSheet } from "./Map3DSheet";
 
 const STARTER_CHIPS = [
-  "Friday dinner near Bugis? Anything lah",
-  "Up to you guys! Just want something spicy 🌶️",
-  "Budget under $25, no Japanese pls",
-  "Priya needs veg options too 🥗",
-  "Hawker also can lah, anything!",
+  "Near Bugis tonight",
+  "Under $25 pls",
+  "Need veg options",
+  "Anything lah",
 ];
 
 const DEMO_SCRIPT_TURNS: Array<{ alias: string; text: string }> = [
@@ -96,6 +98,43 @@ function isMuisHalalProfile(profile?: Profile | null): boolean {
     return JSON.stringify(hc).toLowerCase().includes("muis");
   }
   return false;
+}
+
+function getProfileQuickTags(profile: Profile): string[] {
+  const tags: string[] = [];
+  if (isMuisHalalProfile(profile)) {
+    tags.push("MUIS Halal");
+  }
+  const hc = profile.hard_constraints;
+  const hcList: string[] = Array.isArray(hc)
+    ? hc.map((x) => String(x).toUpperCase())
+    : typeof hc === "string"
+      ? [hc.toUpperCase()]
+      : [];
+  if (hcList.some((x) => x.includes("VEGETARIAN"))) tags.push("Vegetarian");
+  if (hcList.some((x) => x.includes("NO_PORK"))) tags.push("No Pork");
+  if (hcList.some((x) => x.includes("NO_BEEF"))) tags.push("No Beef");
+  if (hcList.some((x) => x.includes("NO_SEAFOOD"))) tags.push("No Seafood");
+
+  const sp = profile.soft_prefs;
+  if (sp && typeof sp === "object" && !Array.isArray(sp)) {
+    const favs = (sp as { favorite_cuisines?: unknown }).favorite_cuisines;
+    if (Array.isArray(favs)) {
+      for (const c of favs.slice(0, 2)) {
+        const s = String(c).trim();
+        if (s && !tags.includes(s)) tags.push(s);
+      }
+    }
+  } else if (Array.isArray(sp)) {
+    for (const c of sp.slice(0, 2)) {
+      const s = String(c).trim();
+      if (s && !s.toLowerCase().includes("budget") && !tags.includes(s)) {
+        tags.push(s);
+      }
+    }
+  }
+
+  return tags.slice(0, 3);
 }
 
 function resolveProfileByAlias(
@@ -159,7 +198,6 @@ function computeConsensusOptionId(
   const pollVotes = allVotes.filter((v) => v.poll_id === poll.id);
   const required = Math.max(1, memberCount);
 
-  // Instant 3/3 positive consensus with zero vetoes
   for (const opt of poll.options) {
     const optVotes = pollVotes.filter((v) => v.option_id === opt.id);
     const hasVeto = optVotes.some((v) => v.vote === "no");
@@ -174,7 +212,6 @@ function computeConsensusOptionId(
     }
   }
 
-  // If server already marked poll consensus (e.g. tie-breaker after full ballot)
   if (poll.status === "consensus") {
     let bestId: string | null = null;
     let bestScore = -1;
@@ -210,6 +247,8 @@ function formatTime(iso?: string): string {
 export function MakanLahApp() {
   const searchParams = useSearchParams();
   const asParam = searchParams.get("as");
+  const joinParam = searchParams.get("join");
+  const isJoinUrl = Boolean(joinParam && joinParam !== "0" && joinParam !== "false");
 
   const [room, setRoom] = useState<Room>(DEMO_ROOM);
   const [profiles, setProfiles] = useState<Profile[]>(DEMO_PROFILES);
@@ -228,7 +267,13 @@ export function MakanLahApp() {
   const [consensusMap, setConsensusMap] = useState<Record<string, string>>({});
 
   const [activeUserId, setActiveUserId] = useState<string>(DEMO_PROFILES[0].id);
-  const [isJudgeView, setIsJudgeView] = useState<boolean>(Boolean(asParam));
+  const [isJudgeView, setIsJudgeView] = useState<boolean>(
+    Boolean(asParam || isJoinUrl)
+  );
+  const [showJoinPicker, setShowJoinPicker] = useState<boolean>(
+    Boolean(isJoinUrl && !asParam)
+  );
+  const [hasPickedJoinProfile, setHasPickedJoinProfile] = useState<boolean>(false);
   const [inputText, setInputText] = useState("");
 
   const [isLoadingRoom, setIsLoadingRoom] = useState(true);
@@ -239,6 +284,7 @@ export function MakanLahApp() {
   const [isVoting, setIsVoting] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [isTriggeringFallback, setIsTriggeringFallback] = useState(false);
+  const [isAddingProfile, setIsAddingProfile] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showProfilesModal, setShowProfilesModal] = useState(false);
@@ -279,7 +325,7 @@ export function MakanLahApp() {
     roomRef.current = room;
   }, [room]);
 
-  const showToast = useCallback((msg: string, durationMs = 3400) => {
+  const showToast = useCallback((msg: string, durationMs = 3000) => {
     setToastMessage(msg);
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
@@ -343,22 +389,31 @@ export function MakanLahApp() {
     fetchRoomState(false);
   }, [fetchRoomState]);
 
-  // Apply ?as=persona URL lock whenever profiles or query param update
+  // Apply ?as=persona or ?join=1 URL handling
   useEffect(() => {
     if (asParam) {
       const matched = resolveProfileByAlias(profiles, asParam);
       if (matched) {
         setActiveUserId(matched.id);
         setIsJudgeView(true);
+        setShowJoinPicker(false);
+      }
+    } else if (isJoinUrl) {
+      setIsJudgeView(true);
+      if (!hasPickedJoinProfile) {
+        setShowJoinPicker(true);
+      }
+      if (profiles.length > 0 && !profiles.some((p) => p.id === activeUserId)) {
+        setActiveUserId(profiles[0].id);
       }
     } else {
       setIsJudgeView(false);
-      // Ensure activeUserId exists in loaded profiles
+      setShowJoinPicker(false);
       if (profiles.length > 0 && !profiles.some((p) => p.id === activeUserId)) {
         setActiveUserId(profiles[0].id);
       }
     }
-  }, [asParam, profiles, activeUserId]);
+  }, [asParam, isJoinUrl, hasPickedJoinProfile, profiles, activeUserId]);
 
   // Subscribe to Supabase Realtime when mode === "supabase"
   useEffect(() => {
@@ -379,7 +434,6 @@ export function MakanLahApp() {
             }
             setMessages((prev) => {
               if (prev.some((m) => m.id === incoming.id)) return prev;
-              // Replace matching optimistic message if present
               const withoutTemp = prev.filter(
                 (m) =>
                   !(
@@ -391,7 +445,6 @@ export function MakanLahApp() {
               return [...withoutTemp, incoming];
             });
           } else if (payload.eventType === "DELETE") {
-            // Likely a room reset — sync clean state
             fetchRoomState(true);
           }
         }
@@ -402,11 +455,12 @@ export function MakanLahApp() {
         (payload) => {
           const updated = payload.new as Room;
           if (updated.id !== roomRef.current.id) return;
+          const prevMemberCount = roomRef.current.member_ids?.length ?? 0;
+          const nextMemberCount = updated.member_ids?.length ?? 0;
           setRoom(updated);
           if (updated.active_constraints) {
             const incomingConstraints = updated.active_constraints;
             setConstraints((prev) => {
-              // Allow reset (when last_analyzed_message_at is cleared) or newer timestamp
               if (
                 !incomingConstraints.last_analyzed_message_at ||
                 !prev.last_analyzed_message_at ||
@@ -418,6 +472,20 @@ export function MakanLahApp() {
               return prev;
             });
           }
+          // If another device added a new member to the room, refresh profiles cleanly
+          if (nextMemberCount !== prevMemberCount) {
+            fetchRoomState(true);
+          }
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "profiles" },
+        (payload) => {
+          const incoming = payload.new as Profile;
+          setProfiles((prev) =>
+            prev.some((p) => p.id === incoming.id) ? prev : [...prev, incoming]
+          );
         }
       )
       .on(
@@ -561,7 +629,88 @@ export function MakanLahApp() {
     anyConsensusPoll?.winnerId,
   ]);
 
-  // Send a chat message (supports custom senderId for Demo Script)
+  // Add a new profile to the group via POST /api/profiles
+  const handleAddProfile = useCallback(
+    async (input: NewProfileInput) => {
+      setIsAddingProfile(true);
+      try {
+        const res = await fetch("/api/profiles", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roomId: roomRef.current.id,
+            ...input,
+          }),
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          profile?: Profile;
+          room?: Room;
+        };
+
+        if (data.profile) {
+          const newProfile = data.profile;
+          setProfiles((prev) =>
+            prev.some((p) => p.id === newProfile.id)
+              ? prev
+              : [...prev, newProfile]
+          );
+          setActiveUserId(newProfile.id);
+
+          if (data.room) {
+            setRoom(data.room);
+            if (data.room.active_constraints) {
+              setConstraints((prev) => ({
+                ...DEFAULT_CONSTRAINTS,
+                ...prev,
+                ...data.room!.active_constraints,
+              }));
+            }
+          } else {
+            // Local demo sync of hard_constraints & member_ids
+            const addedHard = input.silent_requirements ?? [];
+            setRoom((prev) => ({
+              ...prev,
+              member_ids: prev.member_ids.includes(newProfile.id)
+                ? prev.member_ids
+                : [...prev.member_ids, newProfile.id],
+            }));
+            if (addedHard.length > 0) {
+              setConstraints((prev) => {
+                const mergedHard = Array.from(
+                  new Set([...(prev.hard_constraints ?? []), ...addedHard])
+                );
+                const needsVeg =
+                  Boolean(prev.needs_vegetarian) ||
+                  mergedHard.some((h) => h.toUpperCase().includes("VEGETARIAN"));
+                return {
+                  ...prev,
+                  hard_constraints: mergedHard,
+                  needs_vegetarian: needsVeg,
+                };
+              });
+            }
+          }
+
+          if (isJoinUrl || showJoinPicker) {
+            setHasPickedJoinProfile(true);
+            setShowJoinPicker(false);
+            setIsJudgeView(true);
+          }
+          setShowProfilesModal(false);
+          showToast(`Added ${newProfile.avatar_emoji} ${newProfile.name}`);
+        }
+      } catch {
+        showToast("Couldn't save profile — try again.");
+      } finally {
+        setIsAddingProfile(false);
+      }
+    },
+    [isJoinUrl, showJoinPicker, showToast]
+  );
+
+  // Send a chat message
   const sendMessageContent = useCallback(
     async (rawText: string, overrideSenderId?: string) => {
       const content = rawText.trim();
@@ -633,7 +782,7 @@ export function MakanLahApp() {
           });
         }
       } catch {
-        showToast("Message saved locally (retrying sync).");
+        showToast("Message saved locally.");
       } finally {
         setIsSending(false);
         setIsAnalyzing(false);
@@ -650,7 +799,7 @@ export function MakanLahApp() {
     await sendMessageContent(toSend);
   };
 
-  // Trigger Step B recommendation (normal, reroll, or cached fallback)
+  // Trigger recommendation
   const handleRecommend = useCallback(
     async (opts?: {
       useFallback?: boolean;
@@ -716,7 +865,7 @@ export function MakanLahApp() {
           );
         }
       } catch {
-        showToast("Couldn't fetch fresh spots — try Demo Controls fallback.");
+        showToast("Couldn't load spots — try Demo Controls.");
       } finally {
         setIsSearching(false);
         setIsRerollSearch(false);
@@ -794,14 +943,14 @@ export function MakanLahApp() {
         }
 
         if (data.allVetoed) {
-          showToast("Everyone vetoed—Kopi is finding fresh spots asap!", 4200);
+          showToast("Finding fresh spots...", 3200);
           const rejectedNames = targetPoll.options.map((o) => o.name);
           window.setTimeout(() => {
             handleRecommend({ isReroll: true, extraExcludes: rejectedNames });
-          }, 550);
+          }, 450);
         }
       } catch {
-        showToast("Vote recorded locally.");
+        showToast("Vote saved locally.");
       } finally {
         setIsVoting(false);
       }
@@ -835,7 +984,7 @@ export function MakanLahApp() {
       setConstraints(DEFAULT_CONSTRAINTS);
       setOutOfZoneNote(null);
       setShowDemoModal(false);
-      showToast("Room reset! Marcus's MUIS lock stays active.");
+      showToast("Room reset.");
     } catch {
       showToast("Could not reset room.");
     } finally {
@@ -849,7 +998,7 @@ export function MakanLahApp() {
     await handleRecommend({ useFallback: true });
   }, [handleRecommend]);
 
-  // Auto-play 4-message demo banter with realistic 700ms spacing
+  // Auto-play 4-message demo banter
   const handleFireDemoScript = useCallback(async () => {
     for (let i = 0; i < DEMO_SCRIPT_TURNS.length; i++) {
       const turn = DEMO_SCRIPT_TURNS[i];
@@ -867,6 +1016,13 @@ export function MakanLahApp() {
       }
     }
   }, [isJudgeView, sendMessageContent]);
+
+  const handleSelectJoinProfile = (profile: Profile) => {
+    setActiveUserId(profile.id);
+    setHasPickedJoinProfile(true);
+    setShowJoinPicker(false);
+    setIsJudgeView(true);
+  };
 
   // Track which polls are already rendered via message_type === "poll"
   const renderedPollIds = useMemo(() => {
@@ -899,8 +1055,8 @@ export function MakanLahApp() {
     return (
       <div key={`poll-block-${poll.id}`} className="space-y-3">
         {outOfZoneNote && poll.id === polls[polls.length - 1]?.id && (
-          <div className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-300" />
+          <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-700" />
             <span>{outOfZoneNote}</span>
           </div>
         )}
@@ -927,17 +1083,30 @@ export function MakanLahApp() {
     );
   };
 
-  return (
-    <main className="relative flex min-h-[100dvh] w-full items-center justify-center bg-[#06090e] text-slate-100 overflow-hidden">
-      {/* Subtle ambient background glow on desktop */}
-      <div className="pointer-events-none fixed inset-0 hidden md:block">
-        <div className="absolute -top-32 left-1/4 h-96 w-96 rounded-full bg-emerald-500/10 blur-[120px]" />
-        <div className="absolute -bottom-32 right-1/4 h-96 w-96 rounded-full bg-cyan-500/10 blur-[120px]" />
-      </div>
+  const needsVeg = Boolean(
+    (
+      constraints as ActiveConstraints & {
+        needs_vegetarian?: boolean;
+        vegetarian_mode?: string;
+      }
+    ).needs_vegetarian ||
+      ((
+        constraints as ActiveConstraints & {
+          vegetarian_mode?: string;
+        }
+      ).vegetarian_mode &&
+        (
+          constraints as ActiveConstraints & {
+            vegetarian_mode?: string;
+          }
+        ).vegetarian_mode !== "none")
+  );
 
-      {/* Centered Mobile-First Phone Bezel on Desktop, Full-Bleed on Phones */}
-      <div className="relative z-10 flex h-[100dvh] w-full max-w-[440px] flex-col overflow-hidden bg-[#080d14] md:mx-auto md:my-auto md:h-[min(860px,94dvh)] md:rounded-[32px] md:border md:border-white/10 md:shadow-[0_32px_90px_rgba(0,0,0,0.85)]">
-        {/* Sticky Header with Kopi Mascot, Live Constraints & Indecision Meter */}
+  return (
+    <main className="relative flex min-h-[100dvh] w-full items-center justify-center bg-[#F2EAE0] text-[#1F1A17] overflow-hidden">
+      {/* Centered Mobile App Shell on Desktop, Full-Bleed on Phones */}
+      <div className="relative z-10 flex h-[100dvh] w-full max-w-[440px] flex-col overflow-hidden bg-[#FAF6F0] md:mx-auto md:my-auto md:h-[min(860px,94dvh)] md:rounded-[32px] md:border md:border-[#EDE4D8] md:shadow-[0_24px_70px_rgba(31,26,23,0.12)]">
+        {/* Clean Grab-Style Sticky Header */}
         <ConstraintHeader
           roomName={room.name}
           profiles={profiles}
@@ -950,17 +1119,20 @@ export function MakanLahApp() {
           onOpenDemoControls={() => setShowDemoModal(true)}
         />
 
-        {/* Judge-mode persona indicator pill */}
-        {isJudgeView && activeProfile && (
-          <div className="flex items-center justify-between border-b border-emerald-400/15 bg-emerald-500/[0.08] px-3.5 py-1.5 text-[11px] text-emerald-200">
+        {/* Compact Voter Bar when joined via QR / direct link */}
+        {isJudgeView && activeProfile && !showJoinPicker && (
+          <div className="flex items-center justify-between border-b border-[#EFE7DA] bg-[#FFF2EC]/80 px-3.5 py-1.5 text-[11px] text-[#1F1A17]">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <span>{activeProfile.avatar_emoji}</span>
-              Joined live as <strong>{activeProfile.name}</strong>
+              Voting as <strong>{activeProfile.name}</strong>
             </span>
-            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-300/80">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Live Sync
-            </span>
+            <button
+              type="button"
+              onClick={() => setShowJoinPicker(true)}
+              className="font-semibold text-[#E04F26] hover:text-[#C63D19] transition cursor-pointer"
+            >
+              Switch
+            </button>
           </div>
         )}
 
@@ -968,13 +1140,13 @@ export function MakanLahApp() {
         <AnimatePresence>
           {toastMessage && (
             <motion.div
-              initial={{ opacity: 0, y: -14 }}
+              initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -14 }}
-              className="pointer-events-none absolute left-3 right-3 top-[138px] z-30 flex justify-center"
+              exit={{ opacity: 0, y: -12 }}
+              className="pointer-events-none absolute left-3 right-3 top-[118px] z-30 flex justify-center"
             >
-              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/40 bg-slate-950/95 px-3.5 py-1.5 text-xs font-semibold text-emerald-200 shadow-[0_8px_28px_rgba(0,0,0,0.65)] backdrop-blur-md">
-                <RefreshCw className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#E8DFD1] bg-[#1F1A17] px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg">
+                <RefreshCw className="h-3.5 w-3.5 text-[#FDE68A]" />
                 <span>{toastMessage}</span>
               </div>
             </motion.div>
@@ -984,56 +1156,45 @@ export function MakanLahApp() {
         {/* Scrollable Chat + Poll Timeline */}
         <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3 scroll-smooth">
           {isLoadingRoom ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-slate-400">
-              <KopiMascot mood="searching" size={56} />
-              <p className="text-xs font-medium">Brewing your makan room...</p>
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-[#6E6259]">
+              <KopiMascot mood="searching" size={48} />
+              <p className="text-xs font-medium">Loading MakanLah!...</p>
             </div>
           ) : (
             <>
-              {/* Friendly Empty-State Welcome Card */}
+              {/* Clean Foodie.Id Empty State */}
               {messages.length === 0 && polls.length === 0 && !isSearching && (
                 <motion.div
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="my-4 rounded-2xl border border-white/10 bg-gradient-to-b from-slate-900/90 to-slate-950/80 p-5 text-center space-y-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.4)]"
+                  className="my-5 rounded-[20px] border border-[#EDE4D8] bg-white p-5 text-center space-y-4 shadow-[0_2px_12px_rgba(31,26,23,0.06)]"
                 >
                   <div className="flex justify-center">
-                    <KopiMascot mood="idle" size={64} />
+                    <KopiMascot mood="idle" size={52} />
                   </div>
 
                   <div className="space-y-1">
-                    <h2 className="text-base font-bold text-white">
-                      Jio your kakis! 🇸🇬
+                    <h2 className="text-base font-extrabold text-[#1F1A17]">
+                      Where to makan?
                     </h2>
-                    <p className="text-xs leading-relaxed text-slate-300">
-                      Marcus&apos;s{" "}
-                      <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-300">
-                        <ShieldCheck className="h-3 w-3 inline" /> MUIS Halal lock
-                      </span>{" "}
-                      is active automatically. Just chat naturally — Kopi catches
-                      location, budget, vetoes &amp; &ldquo;anything lah&rdquo;
-                      loops.
+                    <p className="text-xs text-[#6E6259]">
+                      Drop what you&apos;re craving — we&apos;ll find verified
+                      spots everyone can eat at.
                     </p>
                   </div>
 
-                  {/* Quick-Tap Singlish Starter Chips */}
-                  <div className="pt-1 space-y-1.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      Quick-tap banter starters
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-1.5">
-                      {STARTER_CHIPS.map((chip) => (
-                        <button
-                          key={chip}
-                          type="button"
-                          onClick={() => sendMessageContent(chip)}
-                          disabled={isSending}
-                          className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-emerald-400/45 hover:bg-emerald-500/15 hover:text-white active:scale-95 cursor-pointer"
-                        >
-                          {chip}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="flex flex-wrap justify-center gap-1.5 pt-0.5">
+                    {STARTER_CHIPS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => sendMessageContent(chip)}
+                        disabled={isSending}
+                        className="rounded-full border border-[#EDE4D8] bg-[#FAF6F0] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition hover:border-[#FAD7C8] hover:bg-[#FFF2EC] hover:text-[#E04F26] active:scale-95 cursor-pointer"
+                      >
+                        {chip}
+                      </button>
+                    ))}
                   </div>
                 </motion.div>
               )}
@@ -1070,9 +1231,9 @@ export function MakanLahApp() {
                     <motion.div
                       key={msg.id}
                       layout="position"
-                      initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                      initial={{ opacity: 0, y: 10, scale: 0.97 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
                       className={`flex flex-col ${
                         isMine ? "items-end" : "items-start"
                       }`}
@@ -1084,7 +1245,7 @@ export function MakanLahApp() {
                       >
                         {!isMine && (
                           <div
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-slate-800/90 text-sm shadow-sm"
+                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#E8DFD1] bg-white text-sm shadow-xs"
                             title={sender?.name ?? msg.sender_id}
                           >
                             {sender?.avatar_emoji ?? "💬"}
@@ -1092,17 +1253,17 @@ export function MakanLahApp() {
                         )}
 
                         <div
-                          className={`rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-md ${
+                          className={`rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed shadow-[0_2px_10px_rgba(31,26,23,0.05)] ${
                             isMine
-                              ? "rounded-br-md bg-gradient-to-br from-emerald-600/90 via-teal-600/90 to-emerald-700/95 text-white border border-emerald-400/30"
-                              : "rounded-bl-md bg-slate-900/90 text-slate-100 border border-white/10 backdrop-blur-md"
+                              ? "rounded-br-md bg-[#E04F26] text-white"
+                              : "rounded-bl-md bg-white text-[#1F1A17] border border-[#EDE4D8]"
                           }`}
                         >
                           {!isMine && (
-                            <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-semibold text-emerald-300/90">
+                            <div className="mb-0.5 flex items-center gap-1.5 text-[10px] font-bold text-[#6E6259]">
                               <span>{sender?.name ?? msg.sender_id}</span>
                               {isMuisHalalProfile(sender) && (
-                                <span className="rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] text-emerald-300">
+                                <span className="rounded bg-emerald-50 border border-emerald-200 px-1 py-0.2 text-[9px] font-semibold text-emerald-700">
                                   MUIS
                                 </span>
                               )}
@@ -1114,8 +1275,8 @@ export function MakanLahApp() {
                           <div
                             className={`mt-1 text-[9px] ${
                               isMine
-                                ? "text-emerald-100/70 text-right"
-                                : "text-slate-500"
+                                ? "text-white/75 text-right"
+                                : "text-[#9A8E83]"
                             }`}
                           >
                             {formatTime(msg.created_at)}
@@ -1130,93 +1291,41 @@ export function MakanLahApp() {
               {/* Render any polls not linked to a poll message */}
               {orphanPolls.map((poll) => renderPollBlock(poll))}
 
-              {/* Proactive In-Thread AI Nudge CTA */}
+              {/* Clean, Simple In-Thread Recommendation CTA */}
               <AnimatePresence>
                 {showProactiveNudge && (
                   <motion.div
-                    initial={{ opacity: 0, y: 16, scale: 0.95 }}
+                    initial={{ opacity: 0, y: 12, scale: 0.96 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.96 }}
-                    transition={{ type: "spring", stiffness: 360, damping: 26 }}
-                    className={`rounded-2xl border p-3.5 backdrop-blur-md shadow-xl ${
-                      constraints.passive_loop_detected
-                        ? "border-amber-400/45 bg-gradient-to-br from-amber-950/60 via-slate-900/90 to-rose-950/45 shadow-[0_0_28px_rgba(245,158,11,0.2)]"
-                        : "border-emerald-400/45 bg-gradient-to-br from-emerald-950/60 via-slate-900/90 to-cyan-950/50 shadow-[0_0_28px_rgba(16,185,129,0.2)]"
-                    }`}
+                    exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                    transition={{ type: "spring", stiffness: 380, damping: 28 }}
+                    className="flex justify-center py-1"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="shrink-0">
-                        <KopiMascot
-                          mood={
-                            constraints.passive_loop_detected ? "dizzy" : "ready"
-                          }
-                          size={48}
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-                          <Sparkles className="h-3 w-3" />
-                          {constraints.passive_loop_detected
-                            ? "Passive Loop Detected!"
-                            : "Kopi Got Your Vibe!"}
-                        </div>
-                        <p className="text-xs text-slate-200 mt-0.5 leading-snug">
-                          {constraints.passive_loop_detected
-                            ? `Classic SG "anything lah" spiral — let Kopi pull MUIS-verified spots near ${resolvedZone.label}.`
-                            : `Constraints locked for ${resolvedZone.label}. Ready to shortlist verified MUIS spots!`}
-                        </p>
-                      </div>
-                    </div>
-
                     <button
                       type="button"
                       onClick={() => handleRecommend({ useFallback: false })}
-                      className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition active:scale-[0.98] cursor-pointer ${
-                        constraints.passive_loop_detected
-                          ? "bg-gradient-to-r from-amber-400 via-emerald-400 to-cyan-400 text-slate-950 shadow-[0_0_22px_rgba(245,158,11,0.35)] hover:brightness-110"
-                          : "bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 text-slate-950 shadow-[0_0_22px_rgba(16,185,129,0.38)] hover:brightness-110"
-                      }`}
+                      className="inline-flex items-center gap-2 rounded-full bg-[#E04F26] px-5 py-2.5 text-xs font-bold text-white shadow-[0_6px_20px_rgba(224,79,38,0.28)] transition hover:bg-[#C63D19] active:scale-95 cursor-pointer"
                     >
-                      <span>
-                        {constraints.passive_loop_detected
-                          ? '✨ Break the "anything lah" loop →'
-                          : "🍜 Ready! See MUIS-verified spots →"}
-                      </span>
+                      <span>Find Makan Spots</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </motion.div>
                 )}
               </AnimatePresence>
 
-              {/* Choreographed AI Search Sequence */}
+              {/* Clean Grab-Style Loading Card */}
               <AnimatePresence>
                 {isSearching && (
                   <motion.div
-                    initial={{ opacity: 0, y: 12 }}
+                    initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
+                    exit={{ opacity: 0, y: -6 }}
                   >
                     <AiSearchSequence
                       locationLabel={resolvedZone.label}
                       muisCount={muisCount}
                       isReroll={isRerollSearch}
-                      needsVegetarian={Boolean(
-                        (
-                          constraints as ActiveConstraints & {
-                            needs_vegetarian?: boolean;
-                            vegetarian_mode?: string;
-                          }
-                        ).needs_vegetarian ||
-                          ((
-                            constraints as ActiveConstraints & {
-                              vegetarian_mode?: string;
-                            }
-                          ).vegetarian_mode &&
-                            (
-                              constraints as ActiveConstraints & {
-                                vegetarian_mode?: string;
-                              }
-                            ).vegetarian_mode !== "none")
-                      )}
+                      needsVegetarian={needsVeg}
                     />
                   </motion.div>
                 )}
@@ -1227,23 +1336,20 @@ export function MakanLahApp() {
           )}
         </div>
 
-        {/* Bottom Composer + Animated Demo Switcher */}
-        <div className="shrink-0 border-t border-white/10 bg-[#080d16]/95 px-3 pt-2.5 pb-3 backdrop-blur-xl space-y-2.5">
-          {/* Quick manual "Suggest Spots" mini link when user has at least 1 message & no nudge yet */}
+        {/* Bottom Composer + Horizontal Scrollable Persona Switcher */}
+        <div className="shrink-0 border-t border-[#E8DFD1] bg-white px-3 pt-2.5 pb-3 space-y-2">
+          {/* Subtle quick trigger when user has chatted but CTA not shown yet */}
           {!showProactiveNudge &&
             !hasOpenOrConsensusPoll &&
             !isSearching &&
             textMessageCount > 0 && (
-              <div className="flex items-center justify-between px-1">
-                <span className="text-[10px] text-slate-500">
-                  Kopi is listening to constraints live...
-                </span>
+              <div className="flex justify-end px-1">
                 <button
                   type="button"
                   onClick={() => handleRecommend({ useFallback: false })}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 transition cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#E04F26] hover:text-[#C63D19] transition cursor-pointer"
                 >
-                  Suggest now
+                  Find spots
                   <ArrowRight className="h-3 w-3" />
                 </button>
               </div>
@@ -1251,29 +1357,27 @@ export function MakanLahApp() {
 
           {/* Chat Input Form */}
           <form onSubmit={handleSubmitForm} className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <input
-                type="text"
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                placeholder={`Message as ${activeProfile?.name ?? "Wei Lin"}...`}
-                className="w-full rounded-2xl border border-white/12 bg-white/[0.05] px-4 py-2.5 text-[13px] text-white placeholder:text-slate-500 focus:border-emerald-400/60 focus:bg-white/[0.07] focus:outline-none transition"
-              />
-            </div>
+            <input
+              type="text"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder={`Message as ${activeProfile?.name ?? "Wei Lin"}...`}
+              className="flex-1 rounded-full border border-[#EDE4D8] bg-[#FAF6F0] px-4 py-2.5 text-[13px] text-[#1F1A17] placeholder:text-[#9A8E83] focus:border-[#E04F26] focus:bg-white focus:outline-none transition"
+            />
 
             <button
               type="submit"
               disabled={!inputText.trim() || isSending}
               aria-label="Send message"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-500 text-slate-950 shadow-[0_0_18px_rgba(16,185,129,0.35)] transition hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E04F26] text-white shadow-sm transition hover:bg-[#C63D19] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               <Send className="h-4 w-4" />
             </button>
           </form>
 
-          {/* Animated Demo Switcher (Hidden when ?as=... Judge View is active) */}
+          {/* Horizontal Scrollable Persona Switcher (Hidden in QR/Judge View) */}
           {!isJudgeView && profiles.length > 0 && (
-            <div className="flex items-center gap-1 rounded-2xl border border-white/8 bg-white/[0.03] p-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
               {profiles.map((profile) => {
                 const isActive = profile.id === activeUserId;
                 return (
@@ -1281,10 +1385,10 @@ export function MakanLahApp() {
                     key={profile.id}
                     type="button"
                     onClick={() => setActiveUserId(profile.id)}
-                    className={`relative flex flex-1 items-center justify-center gap-1.5 rounded-xl py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                    className={`relative shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
                       isActive
-                        ? "text-white"
-                        : "text-slate-400 hover:text-slate-200"
+                        ? "text-[#E04F26]"
+                        : "text-[#6E6259] hover:text-[#1F1A17]"
                     }`}
                   >
                     {isActive && (
@@ -1295,11 +1399,11 @@ export function MakanLahApp() {
                           stiffness: 420,
                           damping: 32,
                         }}
-                        className="absolute inset-0 rounded-xl border border-emerald-400/40 bg-emerald-500/20 shadow-[0_0_14px_rgba(16,185,129,0.22)]"
+                        className="absolute inset-0 rounded-full border border-[#FAD7C8] bg-[#FFF2EC]"
                       />
                     )}
                     <span className="relative z-10">{profile.avatar_emoji}</span>
-                    <span className="relative z-10 truncate">
+                    <span className="relative z-10 whitespace-nowrap">
                       {profile.name}
                     </span>
                   </button>
@@ -1308,6 +1412,102 @@ export function MakanLahApp() {
             </div>
           )}
         </div>
+
+        {/* QR Join Persona Picker Overlay (?join=1 or "Switch") */}
+        <AnimatePresence>
+          {showJoinPicker && !isLoadingRoom && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 z-40 flex items-end sm:items-center justify-center bg-[#1F1A17]/45 backdrop-blur-sm p-3"
+            >
+              <motion.div
+                initial={{ y: 36, opacity: 0, scale: 0.96 }}
+                animate={{ y: 0, opacity: 1, scale: 1 }}
+                exit={{ y: 36, opacity: 0, scale: 0.96 }}
+                transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                className="w-full max-w-[390px] overflow-hidden rounded-3xl border border-[#EDE4D8] bg-[#FAF6F0] shadow-2xl"
+              >
+                <div className="bg-white px-5 pt-5 pb-4 border-b border-[#EDE4D8] text-center space-y-2">
+                  <div className="flex justify-center">
+                    <KopiMascot mood="idle" size={44} />
+                  </div>
+                  <h3 className="text-base font-extrabold text-[#1F1A17]">
+                    Choose your profile to vote
+                  </h3>
+                  <p className="text-xs text-[#6E6259]">
+                    Tap your name below to join {room.name} live.
+                  </p>
+                </div>
+
+                <div className="p-4 space-y-2 max-h-[52dvh] overflow-y-auto">
+                  {profiles.map((profile) => {
+                    const quickTags = getProfileQuickTags(profile);
+                    const isSelected =
+                      hasPickedJoinProfile && profile.id === activeUserId;
+                    return (
+                      <button
+                        key={profile.id}
+                        type="button"
+                        onClick={() => handleSelectJoinProfile(profile)}
+                        className={`flex w-full items-center justify-between gap-3 rounded-[20px] border bg-white px-3.5 py-3 text-left shadow-[0_2px_12px_rgba(31,26,23,0.06)] transition active:scale-[0.98] cursor-pointer ${
+                          isSelected
+                            ? "border-[#E04F26] ring-1 ring-[#FAD7C8]"
+                            : "border-[#EDE4D8] hover:border-[#E04F26]/50 hover:bg-[#FFFDF9]"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FAF6F0] border border-[#EDE4D8] text-lg">
+                            {profile.avatar_emoji}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-[#1F1A17] truncate">
+                              {profile.name}
+                            </div>
+                            {quickTags.length > 0 && (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {quickTags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                      tag === "MUIS Halal"
+                                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                        : tag === "Vegetarian"
+                                          ? "bg-green-50 text-green-700 border border-green-200"
+                                          : "bg-[#FAF6F0] text-[#6E6259] border border-[#EDE4D8]"
+                                    }`}
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {isSelected ? (
+                          <Check className="h-4 w-4 text-[#E04F26] shrink-0" />
+                        ) : (
+                          <ArrowRight className="h-4 w-4 text-[#9A8E83] shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowProfilesModal(true)}
+                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-[20px] border border-dashed border-[#FAD7C8] bg-[#FFF2EC] px-4 py-3 text-xs font-bold text-[#E04F26] transition hover:bg-[#FFE6DA] active:scale-[0.98] cursor-pointer"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    + Add yourself
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Modals & 3D Map Sheet */}
@@ -1315,6 +1515,8 @@ export function MakanLahApp() {
         open={showProfilesModal}
         onClose={() => setShowProfilesModal(false)}
         profiles={profiles}
+        onAddProfile={handleAddProfile}
+        isAddingProfile={isAddingProfile}
       />
 
       <QrJoinModal

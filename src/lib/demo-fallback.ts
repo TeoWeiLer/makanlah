@@ -3,29 +3,41 @@ import type { ActiveConstraints, PollOption, Profile, Room } from "@/types/makan
 export const DEMO_PROFILES: Profile[] = [
   {
     id: "weilin",
+    slug: "wei-lin",
     name: "Wei Lin",
     avatar_emoji: "🍜",
     hard_constraints: [],
-    halal_tier: null,
-    soft_prefs: ["Thai", "Japanese", "Budget ~$30", "Organizer"],
+    halal_tier: "NONE",
+    soft_prefs: {
+      favorite_cuisines: ["Thai", "Japanese"],
+      vibe_prefs: ["Casual", "Air-Con"],
+    },
     role_label: "Organizer",
   },
   {
     id: "marcus",
+    slug: "marcus",
     name: "Marcus",
     avatar_emoji: "🌶️",
     hard_constraints: ["MUIS_HALAL"],
-    halal_tier: "MUIS-Certified Halal",
-    soft_prefs: ["Spicy food", "Malay / Indonesian", "Casual"],
+    halal_tier: "MUIS_CERTIFIED_ONLY",
+    soft_prefs: {
+      favorite_cuisines: ["Malay", "Indonesian"],
+      vibe_prefs: ["Spicy", "Casual"],
+    },
     role_label: "MUIS Anchor",
   },
   {
     id: "priya",
+    slug: "priya",
     name: "Priya",
     avatar_emoji: "✨",
     hard_constraints: [],
-    halal_tier: null,
-    soft_prefs: ["Adventurous", "Trendy spots", "Flexible budget"],
+    halal_tier: "NONE",
+    soft_prefs: {
+      favorite_cuisines: ["Indian", "Mediterranean"],
+      vibe_prefs: ["Trendy", "Good for sharing"],
+    },
     role_label: "Foodie",
   },
 ];
@@ -45,7 +57,7 @@ export const DEFAULT_CONSTRAINTS: ActiveConstraints = {
 
 export const DEMO_ROOM: Room = {
   id: "friday-makan-gang",
-  name: "Friday Makan Gang",
+  name: "MakanLah!",
   member_ids: ["weilin", "marcus", "priya"],
   active_constraints: DEFAULT_CONSTRAINTS,
 };
@@ -65,7 +77,7 @@ export const CACHED_DEMO_POLL_OPTIONS: PollOption[] = [
     opening_hours: "Open daily · 7:00 AM – 11:00 PM",
     vibe_tags: ["Iconic Kampong Glam", "Spicy", "Fast Service"],
     why_it_works:
-      "MUIS-verified halal & fiery briyani for Marcus, way under Priya's $25 cap with zero Japanese dishes, and bustling casual vibes 4 mins from Bugis MRT for Wei Lin.",
+      "MUIS-certified spicy briyani and murtabak under $18, 5 mins from Bugis MRT.",
     maps_url: "https://www.google.com/maps/search/?api=1&query=Singapore+Zam+Zam+697+North+Bridge+Rd",
     nearest_mrt: "Bugis MRT",
     walking_mins: 5,
@@ -91,7 +103,7 @@ export const CACHED_DEMO_POLL_OPTIONS: PollOption[] = [
     opening_hours: "Open · 7:00 AM – 8:00 PM",
     vibe_tags: ["Michelin Bib", "Sharing Plates", "Spicy Rendang"],
     why_it_works:
-      "Bib Gourmand MUIS-certified nasi padang hits Marcus's spicy craving and Priya's foodie radar under $25, with easy group sharing near Bugis.",
+      "Michelin Bib Gourmand MUIS nasi padang with spicy sharing plates near Bugis.",
     maps_url: "https://www.google.com/maps/search/?api=1&query=Hjh+Maimunah+11+Jalan+Pisang+Singapore",
     nearest_mrt: "Bugis MRT",
     walking_mins: 6,
@@ -117,7 +129,7 @@ export const CACHED_DEMO_POLL_OPTIONS: PollOption[] = [
     opening_hours: "Open · 8:00 AM – 10:00 PM",
     vibe_tags: ["Budget Hero", "4 MUIS Stalls", "Everyone Wins"],
     why_it_works:
-      "4 MUIS-certified stalls (including fiery Nasi Lemak & Rojak) for Marcus right beside iconic Tian Tian Chicken Rice for Wei Lin & Priya—all under $12.",
+      "4 MUIS stalls + non-halal favourites under one roof, ~$8/pax.",
     maps_url: "https://www.google.com/maps/search/?api=1&query=Maxwell+Food+Centre+Singapore",
     nearest_mrt: "Maxwell MRT",
     walking_mins: 2,
@@ -170,7 +182,7 @@ export const CACHED_DEMO_REROLL_OPTIONS: PollOption[] = [
     opening_hours: "Open daily · 11:30 AM – 10:00 PM",
     vibe_tags: ["Air-Con Comfort", "Roast Chicken", "Right at Bugis+"],
     why_it_works:
-      "MUIS-certified French roast chicken right inside Bugis+—comfortably under $25, trendy enough for Priya, and 2 mins from the MRT.",
+      "MUIS-certified French roast chicken right inside Bugis+, 3 mins from the MRT.",
     maps_url: "https://www.google.com/maps/search/?api=1&query=Poulet+Bugis+Plus+Singapore",
     nearest_mrt: "Bugis MRT",
     walking_mins: 3,
@@ -196,7 +208,7 @@ export const CACHED_DEMO_REROLL_OPTIONS: PollOption[] = [
     opening_hours: "Open · 11:30 AM – 10:00 PM",
     vibe_tags: ["Sambal Lovers", "Cozy Shophouse", "No Japanese"],
     why_it_works:
-      "Authentic spicy Indonesian dishes in a chill Arab St shophouse—100% MUIS-verified for Marcus and great group plates under $25.",
+      "Spicy MUIS-certified Indonesian plates in a cozy Arab St shophouse under $25.",
     maps_url: "https://www.google.com/maps/search/?api=1&query=Arab+Street+Bugis+Singapore",
     nearest_mrt: "Bugis MRT",
     walking_mins: 5,
@@ -222,7 +234,7 @@ export const CACHED_DEMO_REROLL_OPTIONS: PollOption[] = [
     opening_hours: "Open 24 Hours · Satay St from 7 PM",
     vibe_tags: ["Night Market Vibe", "MUIS Satay", "Iconic SG"],
     why_it_works:
-      "Open-air Satay Street vibes with MUIS-certified Best Satay #7 & #8 for Marcus plus endless non-halal stalls for Wei Lin & Priya under $15.",
+      "MUIS satay + veg-friendly Thunder Tea Rice under one roof, ~$10/pax.",
     maps_url: "https://www.google.com/maps/search/?api=1&query=Lau+Pa+Sat+Singapore",
     nearest_mrt: "Telok Ayer MRT",
     walking_mins: 4,

@@ -1,22 +1,75 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Lock, ShieldCheck, Sparkles, Users, Utensils, Wallet, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Loader2,
+  Lock,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+  UserPlus,
+  Users,
+  Utensils,
+  X,
+} from "lucide-react";
 import type { Profile } from "@/types/makanlah";
+
+export interface NewProfileInput {
+  name: string;
+  avatar_emoji: string;
+  favorite_cuisines: string[];
+  vibe_prefs: string[];
+  silent_requirements: string[];
+}
 
 export interface GroupProfilesModalProps {
   open: boolean;
   onClose: () => void;
   profiles: Profile[];
+  onAddProfile: (input: NewProfileInput) => Promise<void>;
+  isAddingProfile?: boolean;
 }
 
-interface ParsedSoftPrefs {
-  bio: string | null;
-  typicalBudgetSgd: number | null;
+const EMOJI_OPTIONS = ["🍜", "🌶️", "✨", "🥗", "🍛", "🧋", "🍱", "🥟"] as const;
+
+const CUISINE_OPTIONS = [
+  "Malay",
+  "Thai",
+  "Indian",
+  "Chinese",
+  "Western",
+  "Korean",
+  "Japanese",
+  "Mediterranean",
+  "Indonesian",
+] as const;
+
+const VIBE_OPTIONS = [
+  "Casual",
+  "Cozy",
+  "Trendy",
+  "Lively",
+  "Spicy",
+  "Quiet",
+  "Air-Con",
+  "Good for sharing",
+] as const;
+
+const SILENT_REQUIREMENT_OPTIONS = [
+  { key: "MUIS_HALAL", label: "MUIS Halal", emoji: "🔒", tone: "emerald" as const },
+  { key: "VEGETARIAN", label: "Vegetarian", emoji: "🌱", tone: "green" as const },
+  { key: "NO_PORK", label: "No Pork", emoji: "🚫", tone: "red" as const },
+  { key: "NO_BEEF", label: "No Beef", emoji: "🚫", tone: "red" as const },
+  { key: "NO_SEAFOOD", label: "No Seafood", emoji: "🚫", tone: "red" as const },
+] as const;
+
+interface ParsedProfilePrefs {
   favoriteCuisines: string[];
   vibePrefs: string[];
-  fallbackTags: string[];
+  otherTags: string[];
 }
 
 function toStringArray(val: unknown): string[] {
@@ -24,53 +77,19 @@ function toStringArray(val: unknown): string[] {
   return val.map((item) => String(item).trim()).filter(Boolean);
 }
 
-function normalizeTagList(
-  value: string[] | Record<string, unknown> | string | null | undefined
-): string[] {
-  if (!value) return [];
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item).trim()).filter(Boolean);
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed) return [];
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        return parsed.map((item) => String(item).trim()).filter(Boolean);
-      }
-      if (parsed && typeof parsed === "object") {
-        return Object.entries(parsed as Record<string, unknown>)
-          .filter(([, v]) => Boolean(v))
-          .map(([k, v]) => (typeof v === "string" ? v : k));
-      }
-    } catch {
-      // plain comma-separated or single string
-    }
-    return trimmed
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-  if (typeof value === "object") {
-    return Object.entries(value)
-      .filter(([, v]) => Boolean(v))
-      .map(([k, v]) => (typeof v === "string" ? v : k));
-  }
-  return [];
+function isBudgetTag(tag: string): boolean {
+  const lower = tag.toLowerCase();
+  return lower.includes("budget") || /\$ ?\d+/.test(lower);
 }
 
 function parseSoftPrefs(
   value: string[] | Record<string, unknown> | string | null | undefined
-): ParsedSoftPrefs {
-  const empty: ParsedSoftPrefs = {
-    bio: null,
-    typicalBudgetSgd: null,
+): ParsedProfilePrefs {
+  const empty: ParsedProfilePrefs = {
     favoriteCuisines: [],
     vibePrefs: [],
-    fallbackTags: [],
+    otherTags: [],
   };
-
   if (!value) return empty;
 
   let resolved: unknown = value;
@@ -82,10 +101,10 @@ function parseSoftPrefs(
     } catch {
       return {
         ...empty,
-        fallbackTags: trimmed
+        otherTags: trimmed
           .split(",")
           .map((s) => s.trim())
-          .filter(Boolean),
+          .filter((s) => s && !isBudgetTag(s)),
       };
     }
   }
@@ -93,89 +112,142 @@ function parseSoftPrefs(
   if (Array.isArray(resolved)) {
     return {
       ...empty,
-      fallbackTags: toStringArray(resolved),
+      otherTags: toStringArray(resolved).filter((s) => !isBudgetTag(s)),
     };
   }
 
   if (resolved && typeof resolved === "object") {
     const obj = resolved as Record<string, unknown>;
-    const bio =
-      typeof obj.bio === "string" && obj.bio.trim().length > 0 ? obj.bio.trim() : null;
-    const rawBudget = obj.typical_budget_sgd;
-    const typicalBudgetSgd =
-      typeof rawBudget === "number" && Number.isFinite(rawBudget) && rawBudget > 0
-        ? rawBudget
-        : typeof rawBudget === "string" && !Number.isNaN(Number(rawBudget)) && Number(rawBudget) > 0
-          ? Number(rawBudget)
-          : null;
-    const favoriteCuisines = toStringArray(obj.favorite_cuisines);
-    const vibePrefs = toStringArray(obj.vibe_prefs);
-
-    const knownKeys = new Set([
-      "bio",
-      "typical_budget_sgd",
-      "favorite_cuisines",
-      "vibe_prefs",
-    ]);
-    const fallbackTags: string[] = [];
-    for (const [key, val] of Object.entries(obj)) {
-      if (knownKeys.has(key) || !val) continue;
-      if (Array.isArray(val)) {
-        fallbackTags.push(...toStringArray(val));
-      } else if (typeof val === "string" && val.trim()) {
-        fallbackTags.push(val.trim());
-      }
-    }
-
     return {
-      bio,
-      typicalBudgetSgd,
-      favoriteCuisines,
-      vibePrefs,
-      fallbackTags,
+      favoriteCuisines: toStringArray(obj.favorite_cuisines).filter((s) => !isBudgetTag(s)),
+      vibePrefs: toStringArray(obj.vibe_prefs).filter((s) => !isBudgetTag(s)),
+      otherTags: [],
     };
   }
 
   return empty;
 }
 
-function hasMuisLock(profile: Profile): boolean {
-  const hardList = normalizeTagList(profile.hard_constraints);
-  const halalTier = (profile.halal_tier || "").trim().toLowerCase();
-  if (halalTier && halalTier !== "none") {
-    if (halalTier.includes("muis") || halalTier.includes("halal")) {
-      return true;
-    }
-  }
-  return hardList.some(
-    (item) => item.toLowerCase().includes("muis") || item.toLowerCase().includes("halal")
-  );
-}
+function getProfileSilentRequirements(profile: Profile): Array<{
+  key: string;
+  label: string;
+  emoji: string;
+  tone: "emerald" | "green" | "red";
+}> {
+  const found = new Set<string>();
 
-function formatHalalTierLabel(halalTier: string | null | undefined): string {
-  const normalized = (halalTier || "").trim();
-  if (!normalized || normalized.toUpperCase() === "NONE") {
-    return "MUIS-Certified Halal";
+  const register = (raw: string) => {
+    const up = raw.trim().toUpperCase().replace(/[\s-]+/g, "_");
+    if (!up || up === "NONE") return;
+    if (up.includes("MUIS") || up.includes("HALAL")) found.add("MUIS_HALAL");
+    else if (up.includes("VEG")) found.add("VEGETARIAN");
+    else if (up.includes("NO_PORK") || up === "PORK_FREE") found.add("NO_PORK");
+    else if (up.includes("NO_BEEF") || up === "BEEF_FREE") found.add("NO_BEEF");
+    else if (up.includes("NO_SEAFOOD") || up === "SEAFOOD_FREE") found.add("NO_SEAFOOD");
+  };
+
+  if (profile.halal_tier && profile.halal_tier.toUpperCase() !== "NONE") {
+    register(profile.halal_tier);
   }
-  if (normalized.toUpperCase() === "MUIS_CERTIFIED_ONLY") {
-    return "MUIS-Certified Halal";
+
+  const hc = profile.hard_constraints;
+  if (Array.isArray(hc)) {
+    hc.forEach((item) => register(String(item)));
+  } else if (typeof hc === "string" && hc.trim()) {
+    hc.split(",").forEach((item) => register(item));
+  } else if (hc && typeof hc === "object") {
+    Object.entries(hc).forEach(([k, v]) => {
+      if (v) register(typeof v === "string" ? v : k);
+    });
   }
-  return normalized;
+
+  return SILENT_REQUIREMENT_OPTIONS.filter((opt) => found.has(opt.key));
 }
 
 export function GroupProfilesModal({
   open,
   onClose,
   profiles,
+  onAddProfile,
+  isAddingProfile = false,
 }: GroupProfilesModalProps) {
+  const [view, setView] = useState<"list" | "add">("list");
+  const [name, setName] = useState("");
+  const [avatarEmoji, setAvatarEmoji] = useState<string>("🍜");
+  const [favoriteCuisines, setFavoriteCuisines] = useState<string[]>([]);
+  const [customCuisine, setCustomCuisine] = useState("");
+  const [vibePrefs, setVibePrefs] = useState<string[]>([]);
+  const [silentRequirements, setSilentRequirements] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setView("list");
+      setErrorMsg(null);
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
+
+  const resetForm = () => {
+    setName("");
+    setAvatarEmoji("🍜");
+    setFavoriteCuisines([]);
+    setCustomCuisine("");
+    setVibePrefs([]);
+    setSilentRequirements([]);
+    setErrorMsg(null);
+  };
+
+  const toggleItem = (
+    list: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    item: string
+  ) => {
+    setter(list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+  };
+
+  const handleAddCustomCuisine = () => {
+    const trimmed = customCuisine.trim();
+    if (!trimmed) return;
+    if (!favoriteCuisines.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+      setFavoriteCuisines((prev) => [...prev, trimmed]);
+    }
+    setCustomCuisine("");
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setErrorMsg("Please enter a name.");
+      return;
+    }
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      await onAddProfile({
+        name: trimmedName,
+        avatar_emoji: avatarEmoji,
+        favorite_cuisines: favoriteCuisines,
+        vibe_prefs: vibePrefs,
+        silent_requirements: silentRequirements,
+      });
+      resetForm();
+      setView("list");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not save profile. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const isBusy = submitting || isAddingProfile;
 
   return (
     <AnimatePresence>
@@ -184,237 +256,434 @@ export function GroupProfilesModal({
           className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Makan Group Profiles"
+          aria-label="Group Profiles"
         >
-          {/* Backdrop */}
+          {/* Warm Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#1F1A17]/45 backdrop-blur-[2px]"
           />
 
-          {/* Glassmorphic Bottom Sheet / Modal */}
+          {/* Grab-style Crisp White Bottom Sheet */}
           <motion.div
-            initial={{ opacity: 0, y: 40, scale: 0.97 }}
+            initial={{ opacity: 0, y: 40, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 32, scale: 0.97 }}
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="glass-card relative z-10 w-full max-w-[420px] overflow-hidden rounded-t-3xl sm:rounded-3xl border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+            exit={{ opacity: 0, y: 32, scale: 0.98 }}
+            transition={{ type: "spring", stiffness: 400, damping: 34 }}
+            className="relative z-10 flex max-h-[88dvh] w-full max-w-[430px] flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
           >
             {/* Mobile grabber bar */}
             <div className="flex justify-center pt-2.5 sm:hidden">
-              <div className="h-1 w-10 rounded-full bg-white/20" />
+              <div className="h-1 w-10 rounded-full bg-[#E8DFD1]" />
             </div>
 
             {/* Header */}
-            <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-white/[0.08]">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-400/30 bg-emerald-500/15 text-emerald-300">
-                  <Users className="h-4 w-4" />
-                </div>
-                <div>
-                  <h2 className="text-[15px] font-bold tracking-tight text-slate-50">
-                    Makan Kakis &amp; Silent Locks
+            <div className="flex items-center justify-between gap-2 border-b border-[#F2EAE0] px-5 pt-3.5 pb-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {view === "add" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setView("list");
+                      setErrorMsg(null);
+                    }}
+                    aria-label="Back to profiles"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E8DFD1] bg-[#FAF6F0] text-[#1F1A17] hover:bg-[#F2EAE0]"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF2EC] text-[#E04F26] border border-[#FAD7C8]/70">
+                    <Users className="h-4 w-4" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <h2 className="truncate text-[16px] font-extrabold tracking-tight text-[#1F1A17]">
+                    {view === "add" ? "Add Profile" : "Group Profiles"}
                   </h2>
-                  <p className="text-[11px] text-slate-400">
-                    Saved group dietary profiles synced across every search
+                  <p className="truncate text-[11.5px] text-[#6E6259]">
+                    {view === "add"
+                      ? "Save dietary locks & food preferences"
+                      : `${profiles.length} ${profiles.length === 1 ? "member" : "members"} in this group`}
                   </p>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close group profiles"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {view === "list" && (
+                  <button
+                    type="button"
+                    onClick={() => setView("add")}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#E04F26] px-3 py-1.5 text-[12px] font-bold text-white shadow-xs transition-colors hover:bg-[#C63D19] active:scale-95"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>+ Add Profile</span>
+                  </button>
+                )}
 
-            {/* Silent MUIS Lock Explanation Banner */}
-            <div className="px-5 pt-3.5">
-              <div className="rounded-2xl border border-emerald-400/35 bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-teal-500/10 p-3 shadow-[0_0_24px_rgba(16,185,129,0.12)]">
-                <div className="flex items-start gap-2.5">
-                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/40">
-                    <ShieldCheck className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[12px] font-semibold text-emerald-200">
-                      🔒 MUIS-Certified Halal (Silent Hard Lock)
-                    </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-emerald-100/75">
-                      Auto-enforced on every search so Marcus never has to speak up. Every
-                      shortlisted venue is MUIS-verified or a mixed-group hawker with verified MUIS
-                      stalls.
-                    </p>
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close group profiles"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E8DFD1] bg-[#FAF6F0] text-[#6E6259] transition-colors hover:bg-[#F2EAE0] hover:text-[#1F1A17]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             </div>
 
-            {/* Member Profile Cards */}
-            <div className="max-h-[58dvh] space-y-2.5 overflow-y-auto px-5 py-4">
-              {profiles.map((profile) => {
-                const isMuisAnchor = hasMuisLock(profile);
-                const prefs = parseSoftPrefs(profile.soft_prefs);
-                const hasStructuredPrefs =
-                  prefs.typicalBudgetSgd !== null ||
-                  prefs.favoriteCuisines.length > 0 ||
-                  prefs.vibePrefs.length > 0 ||
-                  prefs.fallbackTags.length > 0;
+            {/* Body */}
+            {view === "list" ? (
+              <>
+                <div className="flex-1 space-y-2.5 overflow-y-auto bg-[#FAF6F0] px-4 py-4">
+                  {/* Compact Silent Lock Explainer */}
+                  <div className="flex items-center gap-2 rounded-xl border border-[#BBF7D0] bg-[#ECFDF5] px-3 py-2 text-[11.5px] font-medium text-[#15803D]">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>
+                      Silent requirements are enforced automatically on every search.
+                    </span>
+                  </div>
 
-                return (
-                  <div
-                    key={profile.id}
-                    className={`rounded-2xl border p-3.5 transition-all ${
-                      isMuisAnchor
-                        ? "border-emerald-400/45 bg-gradient-to-br from-emerald-500/[0.12] via-slate-900/80 to-slate-950/90 shadow-[0_0_24px_rgba(16,185,129,0.14)]"
-                        : "border-white/[0.08] bg-white/[0.03]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div
-                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-lg ${
-                            isMuisAnchor
-                              ? "bg-emerald-500/20 ring-1 ring-emerald-400/40"
-                              : "bg-white/[0.06] ring-1 ring-white/10"
-                          }`}
-                        >
-                          {profile.avatar_emoji}
+                  {profiles.map((profile) => {
+                    const silentLocks = getProfileSilentRequirements(profile);
+                    const prefs = parseSoftPrefs(profile.soft_prefs);
+                    const hasAnyPrefs =
+                      prefs.favoriteCuisines.length > 0 ||
+                      prefs.vibePrefs.length > 0 ||
+                      prefs.otherTags.length > 0;
+
+                    return (
+                      <div
+                        key={profile.id}
+                        className="rounded-[20px] border border-[#E8DFD1] bg-white p-3.5 shadow-[0_2px_12px_rgba(31,26,23,0.06)]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] text-lg">
+                              {profile.avatar_emoji}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-[14.5px] font-bold text-[#1F1A17]">
+                                  {profile.name}
+                                </span>
+                                {profile.role_label && (
+                                  <span className="rounded-full bg-[#FAF6F0] border border-[#E8DFD1] px-2 py-0.5 text-[10px] font-semibold text-[#6E6259]">
+                                    {profile.role_label}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[14px] font-bold text-slate-50">
-                              {profile.name}
-                            </span>
-                            {profile.role_label && (
-                              <span className="rounded-md border border-white/10 bg-white/[0.05] px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
-                                {profile.role_label}
+
+                        {/* Silent Requirements */}
+                        {silentLocks.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
+                            {silentLocks.map((lock) => (
+                              <span
+                                key={lock.key}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                                  lock.tone === "emerald"
+                                    ? "border-[#BBF7D0] bg-[#ECFDF5] text-[#15803D]"
+                                    : lock.tone === "green"
+                                      ? "border-[#BBF7D0] bg-[#F0FDF4] text-[#166534]"
+                                      : "border-[#FAD7C8] bg-[#FFF2EC] text-[#B33714]"
+                                }`}
+                              >
+                                <span aria-hidden="true">{lock.emoji}</span>
+                                <span>{lock.label}</span>
                               </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-slate-400">
-                            {isMuisAnchor
-                              ? "Dietary hard-lock active"
-                              : "Flexible dietary preferences"}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        {prefs.typicalBudgetSgd !== null && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/35 bg-amber-500/12 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
-                            <Wallet className="h-2.5 w-2.5 text-amber-300" />
-                            <span>~${prefs.typicalBudgetSgd}</span>
-                          </span>
-                        )}
-                        {isMuisAnchor && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                            <Lock className="h-2.5 w-2.5" />
-                            Hard Lock
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {prefs.bio && (
-                      <p className="mt-2 text-[11.5px] leading-relaxed text-slate-300/90">
-                        {prefs.bio}
-                      </p>
-                    )}
-
-                    {isMuisAnchor && (
-                      <div className="mt-2.5 flex items-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-950/50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200">
-                        <span aria-hidden="true">🔒</span>
-                        <span>
-                          {formatHalalTierLabel(profile.halal_tier)} (Silent Hard Lock)
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Structured Soft Preferences */}
-                    {hasStructuredPrefs && (
-                      <div className="mt-2.5 space-y-2">
-                        {prefs.favoriteCuisines.length > 0 && (
-                          <div>
-                            <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                              <Utensils className="h-2.5 w-2.5 text-emerald-400" />
-                              <span>Favorite Cuisines</span>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {prefs.favoriteCuisines.map((cuisine) => (
-                                <span
-                                  key={cuisine}
-                                  className="rounded-full border border-cyan-400/25 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-100"
-                                >
-                                  {cuisine}
-                                </span>
-                              ))}
-                            </div>
+                            ))}
                           </div>
                         )}
 
-                        {prefs.vibePrefs.length > 0 && (
-                          <div>
-                            <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                              <Sparkles className="h-2.5 w-2.5 text-violet-400" />
-                              <span>Vibes</span>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5">
-                              {prefs.vibePrefs.map((vibe) => (
-                                <span
-                                  key={vibe}
-                                  className="rounded-full border border-violet-400/25 bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-100"
-                                >
-                                  {vibe}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {prefs.fallbackTags.length > 0 && (
-                          <div>
-                            {prefs.favoriteCuisines.length === 0 && prefs.vibePrefs.length === 0 && (
-                              <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                <Sparkles className="h-2.5 w-2.5 text-cyan-400" />
-                                <span>Soft Preferences</span>
+                        {/* Favourite Cuisines & Vibes (NO budget shown!) */}
+                        {hasAnyPrefs && (
+                          <div className="mt-2.5 space-y-2 border-t border-[#F2EAE0] pt-2.5">
+                            {prefs.favoriteCuisines.length > 0 && (
+                              <div>
+                                <div className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#9A8E83]">
+                                  <Utensils className="h-2.5 w-2.5 text-[#E04F26]" />
+                                  <span>Favourite Cuisines</span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {prefs.favoriteCuisines.map((c) => (
+                                    <span
+                                      key={c}
+                                      className="rounded-full border border-[#FAD7C8]/80 bg-[#FFF2EC] px-2.5 py-0.5 text-[11px] font-medium text-[#B33714]"
+                                    >
+                                      {c}
+                                    </span>
+                                  ))}
+                                </div>
                               </div>
                             )}
-                            <div className="flex flex-wrap gap-1.5">
-                              {prefs.fallbackTags.map((pref) => (
-                                <span
-                                  key={pref}
-                                  className="rounded-full border border-white/10 bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-slate-200"
-                                >
-                                  {pref}
-                                </span>
-                              ))}
-                            </div>
+
+                            {prefs.vibePrefs.length > 0 && (
+                              <div>
+                                <div className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#9A8E83]">
+                                  <Sparkles className="h-2.5 w-2.5 text-[#7C2D12]" />
+                                  <span>Vibes</span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {prefs.vibePrefs.map((v) => (
+                                    <span
+                                      key={v}
+                                      className="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 py-0.5 text-[11px] font-medium text-[#6E6259]"
+                                    >
+                                      {v}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {prefs.otherTags.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {prefs.otherTags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 py-0.5 text-[11px] font-medium text-[#6E6259]"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                    );
+                  })}
+                </div>
 
-            {/* Footer */}
-            <div className="border-t border-white/[0.08] bg-slate-950/60 px-5 py-3">
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full rounded-xl bg-white/10 py-2.5 text-[13px] font-semibold text-slate-100 transition-colors hover:bg-white/15 active:scale-[0.99]"
+                {/* Footer */}
+                <div className="border-t border-[#E8DFD1] bg-white px-5 py-3">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="w-full rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] py-2.5 text-[13px] font-bold text-[#1F1A17] transition-colors hover:bg-[#F2EAE0] active:scale-[0.99]"
+                  >
+                    Done
+                  </button>
+                </div>
+              </>
+            ) : (
+              /* Add Profile Form */
+              <form
+                onSubmit={handleSubmit}
+                className="flex flex-1 flex-col overflow-hidden"
               >
-                Got it
-              </button>
-            </div>
+                <div className="flex-1 space-y-4 overflow-y-auto bg-[#FAF6F0] px-5 py-4">
+                  {/* Name + Emoji */}
+                  <div className="rounded-[20px] border border-[#E8DFD1] bg-white p-3.5 shadow-[0_2px_12px_rgba(31,26,23,0.06)] space-y-3">
+                    <div>
+                      <label
+                        htmlFor="new-profile-name"
+                        className="block text-[11.5px] font-bold uppercase tracking-wider text-[#6E6259]"
+                      >
+                        Name
+                      </label>
+                      <input
+                        id="new-profile-name"
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g. Aisha or Daniel"
+                        maxLength={32}
+                        autoFocus
+                        className="mt-1.5 w-full rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-3.5 py-2.5 text-[14px] font-medium text-[#1F1A17] placeholder:text-[#9A8E83] focus:border-[#E04F26] focus:bg-white focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <span className="block text-[11.5px] font-bold uppercase tracking-wider text-[#6E6259]">
+                        Avatar
+                      </span>
+                      <div className="mt-1.5 grid grid-cols-8 gap-1.5">
+                        {EMOJI_OPTIONS.map((emoji) => {
+                          const selected = avatarEmoji === emoji;
+                          return (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => setAvatarEmoji(emoji)}
+                              className={`flex h-9 items-center justify-center rounded-xl border text-lg transition-all active:scale-95 ${
+                                selected
+                                  ? "border-[#E04F26] bg-[#FFF2EC] ring-2 ring-[#E04F26]/20"
+                                  : "border-[#E8DFD1] bg-[#FAF6F0] hover:bg-white"
+                              }`}
+                            >
+                              {emoji}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Silent Requirements (NO budget option!) */}
+                  <div className="rounded-[20px] border border-[#E8DFD1] bg-white p-3.5 shadow-[0_2px_12px_rgba(31,26,23,0.06)]">
+                    <div className="flex items-center gap-1.5">
+                      <Lock className="h-3.5 w-3.5 text-[#15803D]" />
+                      <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#6E6259]">
+                        Silent Requirements
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[#9A8E83]">
+                      Always enforced automatically on every meal search.
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {SILENT_REQUIREMENT_OPTIONS.map((req) => {
+                        const active = silentRequirements.includes(req.key);
+                        return (
+                          <button
+                            key={req.key}
+                            type="button"
+                            onClick={() =>
+                              toggleItem(silentRequirements, setSilentRequirements, req.key)
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-all active:scale-95 ${
+                              active
+                                ? req.tone === "emerald" || req.tone === "green"
+                                  ? "border-[#15803D] bg-[#ECFDF5] text-[#15803D]"
+                                  : "border-[#E04F26] bg-[#FFF2EC] text-[#E04F26]"
+                                : "border-[#E8DFD1] bg-[#FAF6F0] text-[#6E6259] hover:bg-white"
+                            }`}
+                          >
+                            <span aria-hidden="true">{req.emoji}</span>
+                            <span>{req.label}</span>
+                            {active && <Check className="h-3 w-3" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Favourite Cuisines */}
+                  <div className="rounded-[20px] border border-[#E8DFD1] bg-white p-3.5 shadow-[0_2px_12px_rgba(31,26,23,0.06)]">
+                    <div className="flex items-center gap-1.5">
+                      <Utensils className="h-3.5 w-3.5 text-[#E04F26]" />
+                      <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#6E6259]">
+                        Favourite Cuisines
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {[
+                        ...CUISINE_OPTIONS,
+                        ...favoriteCuisines.filter(
+                          (c) => !(CUISINE_OPTIONS as readonly string[]).includes(c)
+                        ),
+                      ].map((cuisine) => {
+                        const active = favoriteCuisines.includes(cuisine);
+                        return (
+                          <button
+                            key={cuisine}
+                            type="button"
+                            onClick={() =>
+                              toggleItem(favoriteCuisines, setFavoriteCuisines, cuisine)
+                            }
+                            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-semibold transition-all active:scale-95 ${
+                              active
+                                ? "border-[#E04F26] bg-[#FFF2EC] text-[#E04F26]"
+                                : "border-[#E8DFD1] bg-[#FAF6F0] text-[#6E6259] hover:bg-white"
+                            }`}
+                          >
+                            <span>{cuisine}</span>
+                            {active && <Check className="h-3 w-3" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Custom cuisine add */}
+                    <div className="mt-2.5 flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={customCuisine}
+                        onChange={(e) => setCustomCuisine(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            handleAddCustomCuisine();
+                          }
+                        }}
+                        placeholder="Add another cuisine..."
+                        className="min-w-0 flex-1 rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-1.5 text-[12.5px] text-[#1F1A17] placeholder:text-[#9A8E83] focus:border-[#E04F26] focus:bg-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddCustomCuisine}
+                        disabled={!customCuisine.trim()}
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl border border-[#E8DFD1] bg-white px-2.5 text-[12px] font-semibold text-[#1F1A17] hover:border-[#E04F26] hover:text-[#E04F26] disabled:opacity-40"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Add</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Vibes */}
+                  <div className="rounded-[20px] border border-[#E8DFD1] bg-white p-3.5 shadow-[0_2px_12px_rgba(31,26,23,0.06)]">
+                    <div className="flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-[#7C2D12]" />
+                      <span className="text-[11.5px] font-bold uppercase tracking-wider text-[#6E6259]">
+                        Vibes
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {VIBE_OPTIONS.map((vibe) => {
+                        const active = vibePrefs.includes(vibe);
+                        return (
+                          <button
+                            key={vibe}
+                            type="button"
+                            onClick={() => toggleItem(vibePrefs, setVibePrefs, vibe)}
+                            className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-semibold transition-all active:scale-95 ${
+                              active
+                                ? "border-[#E04F26] bg-[#FFF2EC] text-[#E04F26]"
+                                : "border-[#E8DFD1] bg-[#FAF6F0] text-[#6E6259] hover:bg-white"
+                            }`}
+                          >
+                            <span>{vibe}</span>
+                            {active && <Check className="h-3 w-3" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {errorMsg && (
+                    <p className="rounded-xl border border-[#FAD7C8] bg-[#FFF2EC] px-3 py-2 text-[12px] font-semibold text-[#B33714]">
+                      {errorMsg}
+                    </p>
+                  )}
+                </div>
+
+                {/* Sticky Save Footer */}
+                <div className="border-t border-[#E8DFD1] bg-white px-5 py-3">
+                  <button
+                    type="submit"
+                    disabled={isBusy || !name.trim()}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#E04F26] py-3 text-[14px] font-bold text-white shadow-sm transition-colors hover:bg-[#C63D19] active:scale-[0.99] disabled:opacity-50"
+                  >
+                    {isBusy ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Saving Profile...</span>
+                      </>
+                    ) : (
+                      <span>Save Profile</span>
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
           </motion.div>
         </div>
       )}

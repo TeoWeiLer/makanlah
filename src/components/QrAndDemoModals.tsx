@@ -32,7 +32,7 @@ export function QrJoinModal({ open, onClose, roomName }: QrJoinModalProps) {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const { origin, pathname } = window.location;
-      setJoinUrl(`${origin}${pathname}?as=priya`);
+      setJoinUrl(`${origin}${pathname}?join=1`);
     }
   }, [open]);
 
@@ -52,7 +52,6 @@ export function QrJoinModal({ open, onClose, roomName }: QrJoinModalProps) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Fallback copy method if clipboard API is unavailable
       const textarea = document.createElement("textarea");
       textarea.value = joinUrl;
       textarea.style.position = "fixed";
@@ -73,7 +72,7 @@ export function QrJoinModal({ open, onClose, roomName }: QrJoinModalProps) {
           className="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Join room via QR code"
+          aria-label="Scan to Join and Vote"
         >
           <motion.div
             initial={{ opacity: 0 }}
@@ -81,33 +80,33 @@ export function QrJoinModal({ open, onClose, roomName }: QrJoinModalProps) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#1F1A17]/45 backdrop-blur-[2px]"
           />
 
           <motion.div
-            initial={{ opacity: 0, y: 40, scale: 0.96 }}
+            initial={{ opacity: 0, y: 40, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 32, scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="glass-card relative z-10 w-full max-w-[390px] overflow-hidden rounded-t-3xl sm:rounded-3xl border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+            exit={{ opacity: 0, y: 32, scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 400, damping: 34 }}
+            className="relative z-10 w-full max-w-[390px] overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
           >
             {/* Mobile grabber */}
             <div className="flex justify-center pt-2.5 sm:hidden">
-              <div className="h-1 w-10 rounded-full bg-white/20" />
+              <div className="h-1 w-10 rounded-full bg-[#E8DFD1]" />
             </div>
 
             {/* Header */}
-            <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-white/[0.08]">
+            <div className="flex items-start justify-between gap-3 border-b border-[#F2EAE0] px-5 pt-4 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-300">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#FAD7C8]/70 bg-[#FFF2EC] text-[#E04F26]">
                   <QrCode className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="text-[15px] font-bold tracking-tight text-slate-50">
-                    Join {roomName} Live
+                  <h2 className="text-[16px] font-extrabold tracking-tight text-[#1F1A17]">
+                    Scan to Join &amp; Vote
                   </h2>
-                  <p className="text-[11px] text-slate-400">
-                    Multi-device realtime sync as ✨ Priya
+                  <p className="text-[11.5px] text-[#6E6259]">
+                    {roomName || "MakanLah!"} · Live group poll
                   </p>
                 </div>
               </div>
@@ -116,51 +115,50 @@ export function QrJoinModal({ open, onClose, roomName }: QrJoinModalProps) {
                 type="button"
                 onClick={onClose}
                 aria-label="Close QR Join modal"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E8DFD1] bg-[#FAF6F0] text-[#6E6259] transition-colors hover:bg-[#F2EAE0] hover:text-[#1F1A17]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* QR Card */}
-            <div className="flex flex-col items-center px-5 py-5 text-center">
-              <div className="rounded-2xl bg-white p-4 shadow-[0_0_42px_rgba(16,185,129,0.22)] ring-4 ring-emerald-500/20">
+            <div className="flex flex-col items-center bg-[#FAF6F0] px-5 py-6 text-center">
+              <div className="rounded-[20px] border border-[#E8DFD1] bg-white p-4 shadow-[0_2px_12px_rgba(31,26,23,0.06)]">
                 {joinUrl ? (
                   <QRCodeSVG
                     value={joinUrl}
                     size={196}
                     level="M"
-                    bgColor="#ffffff"
-                    fgColor="#06090e"
+                    bgColor="#FFFFFF"
+                    fgColor="#1F1A17"
                   />
                 ) : (
-                  <div className="flex h-[196px] w-[196px] items-center justify-center text-slate-500">
+                  <div className="flex h-[196px] w-[196px] items-center justify-center text-[#9A8E83]">
                     <Loader2 className="h-6 w-6 animate-spin" />
                   </div>
                 )}
               </div>
 
-              <div className="mt-4 flex items-center justify-center gap-1.5 text-[13px] font-semibold text-emerald-200">
-                <Smartphone className="h-4 w-4 text-emerald-400" />
-                <span>Scan on your phone to join live as Priya &amp; vote!</span>
+              <div className="mt-4 flex items-center justify-center gap-1.5 text-[13.5px] font-bold text-[#1F1A17]">
+                <Smartphone className="h-4 w-4 text-[#E04F26]" />
+                <span>Scan to Join &amp; Vote</span>
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">
-                Opens native guest view locked to Priya&apos;s persona with live votes &amp; 3D
-                maps.
+              <p className="mt-1 max-w-[280px] text-[12px] leading-relaxed text-[#6E6259]">
+                Scan the QR code on your phone to choose your profile and vote live.
               </p>
 
               {/* URL + Copy Button */}
-              <div className="mt-4 flex w-full items-center gap-2 rounded-xl border border-white/10 bg-slate-950/75 p-1.5 pl-3">
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-300">
-                  {joinUrl || "?as=priya"}
+              <div className="mt-4 flex w-full items-center gap-2 rounded-xl border border-[#E8DFD1] bg-white p-1.5 pl-3 shadow-xs">
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[#6E6259]">
+                  {joinUrl || "?join=1"}
                 </span>
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95 ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11.5px] font-bold transition-all active:scale-95 ${
                     copied
-                      ? "bg-emerald-500 text-slate-950"
-                      : "bg-white/10 text-slate-100 hover:bg-white/15"
+                      ? "bg-[#15803D] text-white"
+                      : "bg-[#E04F26] text-white hover:bg-[#C63D19]"
                   }`}
                 >
                   {copied ? (
@@ -171,7 +169,7 @@ export function QrJoinModal({ open, onClose, roomName }: QrJoinModalProps) {
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      <span>Copy link</span>
+                      <span>Copy</span>
                     </>
                   )}
                 </button>
@@ -258,33 +256,33 @@ export function DemoControlsModal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#1F1A17]/45 backdrop-blur-[2px]"
           />
 
           <motion.div
-            initial={{ opacity: 0, y: 40, scale: 0.96 }}
+            initial={{ opacity: 0, y: 40, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 32, scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 380, damping: 32 }}
-            className="glass-card relative z-10 w-full max-w-[410px] overflow-hidden rounded-t-3xl sm:rounded-3xl border border-white/12 shadow-[0_24px_80px_rgba(0,0,0,0.75)]"
+            exit={{ opacity: 0, y: 32, scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 400, damping: 34 }}
+            className="relative z-10 w-full max-w-[410px] overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[#E8DFD1] bg-white shadow-[0_20px_60px_rgba(31,26,23,0.22)]"
           >
             {/* Mobile grabber */}
             <div className="flex justify-center pt-2.5 sm:hidden">
-              <div className="h-1 w-10 rounded-full bg-white/20" />
+              <div className="h-1 w-10 rounded-full bg-[#E8DFD1]" />
             </div>
 
             {/* Header */}
-            <div className="flex items-start justify-between gap-3 px-5 pt-4 pb-3 border-b border-white/[0.08]">
+            <div className="flex items-start justify-between gap-3 border-b border-[#F2EAE0] px-5 pt-4 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-500/15 text-cyan-300">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#FAD7C8]/70 bg-[#FFF2EC] text-[#E04F26]">
                   <SlidersHorizontal className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="text-[15px] font-bold tracking-tight text-slate-50">
+                  <h2 className="text-[16px] font-extrabold tracking-tight text-[#1F1A17]">
                     Demo Controls
                   </h2>
-                  <p className="text-[11px] text-slate-400">
-                    Live telemetry, quick reset &amp; Wi-Fi safety net
+                  <p className="text-[11.5px] text-[#6E6259]">
+                    Live status, quick reset &amp; backup poll
                   </p>
                 </div>
               </div>
@@ -293,81 +291,81 @@ export function DemoControlsModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close Demo Controls"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E8DFD1] bg-[#FAF6F0] text-[#6E6259] transition-colors hover:bg-[#F2EAE0] hover:text-[#1F1A17]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* Live System Status Badges */}
-            <div className="px-5 pt-4">
-              <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                System Telemetry
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                <div
-                  className={`rounded-xl border p-2.5 ${
-                    mode === "supabase"
-                      ? "border-emerald-400/30 bg-emerald-500/10"
-                      : "border-amber-400/30 bg-amber-500/10"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-300">
-                    <Database className="h-3 w-3 text-emerald-400" />
-                    <span>Sync</span>
-                  </div>
-                  <p
-                    className={`mt-1 text-[11px] font-bold ${
-                      mode === "supabase" ? "text-emerald-300" : "text-amber-300"
+            <div className="bg-[#FAF6F0] px-5 py-4 space-y-4">
+              {/* Live System Status Badges */}
+              <div>
+                <p className="mb-2 text-[10.5px] font-bold uppercase tracking-wider text-[#9A8E83]">
+                  Live Status
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  <div
+                    className={`rounded-xl border p-2.5 ${
+                      mode === "supabase"
+                        ? "border-[#BBF7D0] bg-[#ECFDF5]"
+                        : "border-[#FED7AA] bg-[#FFF7ED]"
                     }`}
                   >
-                    {mode === "supabase" ? "Supabase" : "Local Demo"}
-                  </p>
-                </div>
-
-                <div
-                  className={`rounded-xl border p-2.5 ${
-                    hasGeminiKey
-                      ? "border-violet-400/30 bg-violet-500/10"
-                      : "border-amber-400/30 bg-amber-500/10"
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-300">
-                    <Sparkles className="h-3 w-3 text-violet-400" />
-                    <span>Gemini</span>
+                    <div className="flex items-center gap-1 text-[10px] font-semibold text-[#6E6259]">
+                      <Database className="h-3 w-3 text-[#15803D]" />
+                      <span>Sync</span>
+                    </div>
+                    <p
+                      className={`mt-1 text-[11.5px] font-bold ${
+                        mode === "supabase" ? "text-[#15803D]" : "text-[#7C2D12]"
+                      }`}
+                    >
+                      {mode === "supabase" ? "Supabase" : "Local Demo"}
+                    </p>
                   </div>
-                  <p
-                    className={`mt-1 text-[11px] font-bold ${
-                      hasGeminiKey ? "text-violet-200" : "text-amber-300"
+
+                  <div
+                    className={`rounded-xl border p-2.5 ${
+                      hasGeminiKey
+                        ? "border-[#BBF7D0] bg-[#ECFDF5]"
+                        : "border-[#FED7AA] bg-[#FFF7ED]"
                     }`}
                   >
-                    {hasGeminiKey ? "Live API" : "Fallback"}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 p-2.5">
-                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-300">
-                    <Globe className="h-3 w-3 text-cyan-400" />
-                    <span>3D Maps</span>
+                    <div className="flex items-center gap-1 text-[10px] font-semibold text-[#6E6259]">
+                      <Sparkles className="h-3 w-3 text-[#E04F26]" />
+                      <span>Gemini</span>
+                    </div>
+                    <p
+                      className={`mt-1 text-[11.5px] font-bold ${
+                        hasGeminiKey ? "text-[#15803D]" : "text-[#7C2D12]"
+                      }`}
+                    >
+                      {hasGeminiKey ? "Live API" : "Fallback"}
+                    </p>
                   </div>
-                  <p className="mt-1 text-[11px] font-bold text-cyan-200">
-                    {hasGoogleMapsKey ? "Google 3D" : "MapLibre 3D"}
-                  </p>
+
+                  <div className="rounded-xl border border-[#E8DFD1] bg-white p-2.5">
+                    <div className="flex items-center gap-1 text-[10px] font-semibold text-[#6E6259]">
+                      <Globe className="h-3 w-3 text-[#E04F26]" />
+                      <span>3D Maps</span>
+                    </div>
+                    <p className="mt-1 text-[11.5px] font-bold text-[#1F1A17]">
+                      {hasGoogleMapsKey ? "Google 3D" : "MapLibre 3D"}
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Action Buttons */}
-            <div className="space-y-2.5 px-5 py-4">
-              {onFireDemoScript && (
-                <button
-                  type="button"
-                  onClick={handleRunDemoScript}
-                  disabled={isFiringScript || isResetting}
-                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-emerald-400/35 bg-gradient-to-r from-emerald-500/20 to-cyan-500/15 px-4 py-3 text-left transition-all hover:border-emerald-400/60 hover:from-emerald-500/25 hover:to-cyan-500/20 active:scale-[0.99] disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
+              {/* Action Buttons */}
+              <div className="space-y-2">
+                {onFireDemoScript && (
+                  <button
+                    type="button"
+                    onClick={handleRunDemoScript}
+                    disabled={isFiringScript || isResetting}
+                    className="flex w-full items-center gap-3 rounded-2xl bg-[#E04F26] px-4 py-3 text-left text-white shadow-sm transition-colors hover:bg-[#C63D19] active:scale-[0.99] disabled:opacity-50"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15">
                       {isFiringScript ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
@@ -375,25 +373,21 @@ export function DemoControlsModal({
                       )}
                     </div>
                     <div>
-                      <p className="text-[13px] font-bold text-emerald-100">
-                        Auto-Play 4-Message Demo Banter
-                      </p>
-                      <p className="text-[11px] text-emerald-200/70">
-                        Triggers live constraint extraction &amp; &quot;anything lah&quot; loop
+                      <p className="text-[13.5px] font-bold">Auto-Play Demo Chat</p>
+                      <p className="text-[11px] text-white/80">
+                        Sends 4 realistic group messages to fill filters
                       </p>
                     </div>
-                  </div>
-                </button>
-              )}
+                  </button>
+                )}
 
-              <button
-                type="button"
-                onClick={handleFallback}
-                disabled={isTriggeringFallback}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-left transition-all hover:border-amber-400/55 hover:bg-amber-500/15 active:scale-[0.99] disabled:opacity-50"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-300">
+                <button
+                  type="button"
+                  onClick={handleFallback}
+                  disabled={isTriggeringFallback}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 text-left transition-colors hover:bg-[#FFEDD5] active:scale-[0.99] disabled:opacity-50"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#C2410C] border border-[#FED7AA]">
                     {isTriggeringFallback ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
@@ -401,24 +395,22 @@ export function DemoControlsModal({
                     )}
                   </div>
                   <div>
-                    <p className="text-[13px] font-bold text-amber-100">
-                      Drop Cached Demo Poll (Wi-Fi Safety Net)
+                    <p className="text-[13px] font-bold text-[#7C2D12]">
+                      Drop Cached Demo Poll
                     </p>
-                    <p className="text-[11px] text-amber-200/70">
-                      Instantly injects Bugis MUIS + Maxwell Hawker poll cards
+                    <p className="text-[11px] text-[#9A3412]/80">
+                      Instant Bugis MUIS + Maxwell Hawker poll cards
                     </p>
                   </div>
-                </div>
-              </button>
+                </button>
 
-              <button
-                type="button"
-                onClick={handleReset}
-                disabled={isResetting}
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-left transition-all hover:border-rose-400/50 hover:bg-rose-500/15 active:scale-[0.99] disabled:opacity-50"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/20 text-rose-300">
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  disabled={isResetting}
+                  className="flex w-full items-center gap-3 rounded-2xl border border-[#FAD7C8] bg-[#FFF2EC] px-4 py-3 text-left transition-colors hover:bg-[#FFE4D6] active:scale-[0.99] disabled:opacity-50"
+                >
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#E04F26] border border-[#FAD7C8]">
                     {isResetting ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
                     ) : (
@@ -426,17 +418,17 @@ export function DemoControlsModal({
                     )}
                   </div>
                   <div>
-                    <p className="text-[13px] font-bold text-rose-100">Reset Room</p>
-                    <p className="text-[11px] text-rose-200/70">
-                      Clears messages, polls &amp; constraints (keeps MUIS Halal lock)
+                    <p className="text-[13px] font-bold text-[#B33714]">Reset Room</p>
+                    <p className="text-[11px] text-[#B33714]/75">
+                      Clears messages, polls &amp; meal filters
                     </p>
                   </div>
-                </div>
-              </button>
+                </button>
+              </div>
             </div>
 
-            <div className="border-t border-white/[0.06] bg-slate-950/60 px-5 py-2.5 text-center text-[10px] text-slate-500">
-              Tip: Triple-tap the room title anytime to open this sheet
+            <div className="border-t border-[#E8DFD1] bg-white px-5 py-2.5 text-center text-[10.5px] text-[#9A8E83]">
+              Tip: Triple-tap the MakanLah! header anytime to open Demo Controls
             </div>
           </motion.div>
         </div>

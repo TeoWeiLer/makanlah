@@ -96,6 +96,12 @@ export function extractHardConstraints(
         set.add("MUIS_HALAL");
       } else if (lower.includes("vegetarian") || lower.includes("vegan")) {
         set.add("VEGETARIAN");
+      } else if (lower.includes("pork")) {
+        set.add("NO_PORK");
+      } else if (lower.includes("beef")) {
+        set.add("NO_BEEF");
+      } else if (lower.includes("seafood") || lower.includes("shellfish")) {
+        set.add("NO_SEAFOOD");
       } else {
         set.add(item);
       }
@@ -801,6 +807,38 @@ function matchesVetoedCuisine(text: string, vetoes: string[]): boolean {
   });
 }
 
+function matchesSilentDietaryRestriction(text: string, hardConstraints: string[]): boolean {
+  const lower = text.toLowerCase();
+  if (
+    hardConstraints.includes("NO_SEAFOOD") &&
+    /\b(seafood|crab|prawn|fish head|lobster|oyster|clams|shellfish|sotong|ikan bakar)\b/i.test(lower)
+  ) {
+    return true;
+  }
+  if (
+    hardConstraints.includes("NO_BEEF") &&
+    /\b(beef|steak|steakhouse|wagyu|brisket|gyudon|kobe|angus|rendang sapi)\b/i.test(lower)
+  ) {
+    return true;
+  }
+  if (
+    hardConstraints.includes("NO_PORK") &&
+    /\b(pork|bak kut teh|char siew|sio bak|tonkotsu|ramen|bacon|ham|lard|pork ribs)\b/i.test(lower)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const VEG_HAWKER_STALL_REGEX =
+  /\b(veg|vegetarian|vegan|lei cha|thunder tea|rojak|popiah|tofu|mee siam|prata|thosai|dosa|beancurd|tau huay|gado|yong tau foo|carrot cake)\b/i;
+
+function isVegFriendlyHawkerStall(stall: HawkerStall): boolean {
+  return VEG_HAWKER_STALL_REGEX.test(
+    `${stall.stall_name} ${stall.cuisine ?? ""} ${stall.signature_dish ?? ""}`
+  );
+}
+
 function buildMixedHawkerOption(
   hawkerStalls: HawkerStall[],
   zone: ReturnType<typeof resolveSgZone>,
@@ -809,6 +847,11 @@ function buildMixedHawkerOption(
   excludeVenues: string[]
 ): PollOption | null {
   if (!hawkerStalls.length) return null;
+
+  const needsVeg = Boolean(
+    constraints.needs_vegetarian ||
+      (constraints.vegetarian_mode && constraints.vegetarian_mode !== "none")
+  );
 
   const grouped = new Map<
     string,
@@ -833,6 +876,13 @@ function buildMixedHawkerOption(
     const aHasMuis = a.stalls.some((s) => s.is_muis_halal) ? 0 : 1;
     const bHasMuis = b.stalls.some((s) => s.is_muis_halal) ? 0 : 1;
     if (aHasMuis !== bHasMuis) return aHasMuis - bHasMuis;
+
+    if (needsVeg) {
+      const aHasVeg = a.stalls.some(isVegFriendlyHawkerStall) ? 0 : 1;
+      const bHasVeg = b.stalls.some(isVegFriendlyHawkerStall) ? 0 : 1;
+      if (aHasVeg !== bHasVeg) return aHasVeg - bHasVeg;
+    }
+
     return (
       haversineKm(zone.lat, zone.lng, a.lat, a.lng) - haversineKm(zone.lat, zone.lng, b.lat, b.lng)
     );
@@ -841,15 +891,38 @@ function buildMixedHawkerOption(
   const best = centres[0];
   if (!best) return null;
 
-  const muisStalls = best.stalls.filter((s) => s.is_muis_halal);
+  const hardConstraints = extractHardConstraints(profiles, constraints);
+  const muisStalls = best.stalls.filter(
+    (s) =>
+      s.is_muis_halal &&
+      !matchesSilentDietaryRestriction(
+        `${s.stall_name} ${s.cuisine ?? ""} ${s.signature_dish ?? ""}`,
+        hardConstraints
+      )
+  );
   const nonHalalStalls = best.stalls.filter(
     (s) =>
       !s.is_muis_halal &&
-      !matchesVetoedCuisine(`${s.stall_name} ${s.cuisine ?? ""}`, constraints.vetoed_cuisines)
+      !matchesVetoedCuisine(`${s.stall_name} ${s.cuisine ?? ""}`, constraints.vetoed_cuisines) &&
+      !matchesSilentDietaryRestriction(
+        `${s.stall_name} ${s.cuisine ?? ""} ${s.signature_dish ?? ""}`,
+        hardConstraints
+      )
   );
+  const vegStalls = best.stalls.filter(isVegFriendlyHawkerStall);
+  const hasVegStall = vegStalls.length > 0;
+
+  // Ensure veg-friendly stalls are prioritized into the displayed stall list when veg is needed
+  const orderedNonHalal = needsVeg
+    ? [
+        ...nonHalalStalls.filter(isVegFriendlyHawkerStall),
+        ...nonHalalStalls.filter((s) => !isVegFriendlyHawkerStall(s)),
+      ]
+    : nonHalalStalls;
+
   const chosenStalls: HawkerStallSummary[] = [
     ...muisStalls.slice(0, 3),
-    ...nonHalalStalls.slice(0, 2),
+    ...orderedNonHalal.slice(0, 2),
   ].map((s) => ({
     stall_name: s.stall_name,
     unit_no: s.unit_no,
@@ -859,31 +932,22 @@ function buildMixedHawkerOption(
     signature_dish: s.signature_dish,
   }));
 
-  const hasVegStall = best.stalls.some((s) =>
-    /\b(veg|vegetarian|lei cha|thunder tea|rojak|popiah|tofu|mee siam|prata|thosai|dosa)\b/i.test(
-      `${s.stall_name} ${s.cuisine ?? ""} ${s.signature_dish ?? ""}`
-    )
-  );
-
   const prices = best.stalls
     .map((s) => s.avg_price_sgd)
     .filter((p): p is number => typeof p === "number" && Number.isFinite(p) && p > 0);
   const minP = prices.length ? Math.max(4, Math.floor(Math.min(...prices))) : 5;
   const maxP = prices.length ? Math.ceil(Math.max(...prices)) + 2 : 12;
-
   const distKm = haversineKm(zone.lat, zone.lng, best.lat, best.lng);
-  const memberNames = profiles.map((p) => p.name);
-  const marcusName =
-    profiles.find(
-      (p) =>
-        normalizeStringList(p.hard_constraints).some((c) => c.toUpperCase().includes("MUIS")) ||
-        p.halal_tier?.toLowerCase().includes("muis")
-    )?.name ?? "Marcus";
-  const otherNames =
-    memberNames.filter((n) => n !== marcusName).join(" & ") || "the rest of the group";
 
-  const muisHighlight = muisStalls[0]?.stall_name || "MUIS-certified stalls";
-  const nonHalalHighlight = nonHalalStalls[0]?.stall_name || "local hawker favourites";
+  const muisCount = muisStalls.length || 1;
+  const muisUnitLower = muisCount === 1 ? "stall" : "stalls";
+  const muisUnitTitle = muisCount === 1 ? "Stall" : "Stalls";
+  const avgPrice = Math.round((minP + maxP) / 2);
+
+  const whyHawker =
+    needsVeg && hasVegStall
+      ? `${muisCount} MUIS ${muisUnitLower} + veg-friendly stalls under one roof, ~$${avgPrice}/pax.`
+      : `${muisCount} MUIS ${muisUnitLower} + non-halal favourites under one roof, ~$${avgPrice}/pax.`;
 
   return {
     id: `opt-hawker-${best.centre_name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24)}`,
@@ -894,11 +958,17 @@ function buildMixedHawkerOption(
     postal_code: null,
     lat: best.lat,
     lng: best.lng,
-    cuisine: "Mixed Halal + Non-Halal Hawker",
+    cuisine: hasVegStall
+      ? "Mixed Halal + Veg-Friendly Hawker"
+      : "Mixed Halal + Non-Halal Hawker",
     price_signal: `$${minP}–$${maxP} / pax`,
     opening_hours: "Open daily · 8:00 AM – 10:00 PM",
-    vibe_tags: [`${muisStalls.length || 1} MUIS Stalls`, "Budget Hero", "Everyone Wins"],
-    why_it_works: `${muisStalls.length || 1} MUIS-verified stalls (like ${muisHighlight}) for ${marcusName} right beside ${nonHalalHighlight} for ${otherNames}—easily under $${maxP} per pax.`,
+    vibe_tags: [
+      `${muisCount} MUIS ${muisUnitTitle}`,
+      hasVegStall ? "Veg-Friendly Stalls" : "Budget Hero",
+      "Everyone Wins",
+    ],
+    why_it_works: whyHawker,
     maps_url: buildGoogleMapsPlaceUrl(best.centre_name, undefined, best.lat, best.lng),
     nearest_mrt: zone.mrtName,
     walking_mins: estimateWalkMins(distKm),
@@ -1028,8 +1098,9 @@ function buildFallbackOptionFromCuratedRow(
     opening_hours: "Open daily · 11:00 AM – 10:00 PM",
     vibe_tags: vibeTags.length > 0 ? vibeTags : ["MUIS Certified", zone.label],
     why_it_works:
-      row.group_fit_notes?.trim() ||
-      `${row.is_muis_halal ? "MUIS-verified" : "Curated"} spot near ${zone.label} with ${vegNote} (${priceText}) that fits ${memberNames} effortlessly.`,
+      row.group_fit_notes && row.group_fit_notes.trim().length <= 105
+        ? row.group_fit_notes.trim()
+        : `${row.is_muis_halal ? "MUIS-certified" : "Curated"} ${row.cuisine || "spot"} near ${zone.label} with ${vegNote}, ${priceText}.`,
     maps_url: buildGoogleMapsPlaceUrl(row.name, row.address, row.lat, row.lng),
     nearest_mrt: zone.mrtName,
     walking_mins: estimateWalkMins(distKm),
@@ -1076,7 +1147,7 @@ function buildFallbackOptionFromMuisRow(
       ...(constraints.desired_vibes.slice(0, 2) || []),
       zone.label,
     ]).slice(0, 3),
-    why_it_works: `Official MUIS-certified spot near ${zone.label} that ${budgetNote} and keeps ${memberNames} all covered without compromises.`,
+    why_it_works: `MUIS-certified spot near ${zone.label}, ${budgetNote}.`,
     maps_url: buildGoogleMapsPlaceUrl(row.outlet_name, row.address, row.lat, row.lng),
     nearest_mrt: zone.mrtName,
     walking_mins: estimateWalkMins(distKm),
@@ -1137,11 +1208,19 @@ async function attachDecisionVerification(
 
   const results = await Promise.allSettled(
     options.map(async (opt) => {
+      const hawkerNote =
+        opt.badge_type === "mixed_hawker"
+          ? opt.has_vegetarian_options
+            ? "Note: This is a multi-stall Singapore hawker centre where each diner orders independently at shared tables — it has MUIS-certified halal stalls for halal diners AND dedicated vegetarian-friendly stalls (e.g. Thunder Tea Rice / Lei Cha / Rojak / Popiah / vegetarian options) for vegetarian diners."
+            : "Note: This is a multi-stall Singapore hawker centre where each diner orders independently at shared tables, with MUIS-certified halal stalls alongside regular hawker stalls (plus typical Singapore hawker vegetarian/meatless choices)."
+          : "";
+
       const input = [
         "Evaluate how well this candidate Singapore dining venue fits the friend group's constraints.",
         "Group Profiles:",
         profileSummary,
         `Active Constraints: ${constraintSummary}`,
+        hawkerNote,
         "",
         "Candidate Venue:",
         JSON.stringify({
@@ -1159,7 +1238,9 @@ async function attachDecisionVerification(
           signature_dishes: opt.signature_dishes,
           hawker_stalls: opt.hawker_stalls,
         }),
-      ].join("\n");
+      ]
+        .filter(Boolean)
+        .join("\n");
 
       const questions: Record<
         string,
@@ -1358,7 +1439,12 @@ export async function recommendVerifiedSpots(params: {
     });
 
   const nonVetoedCurated = filteredCurated.filter(
-    (r) => !matchesVetoedCuisine(`${r.name} ${r.cuisine ?? ""}`, constraints.vetoed_cuisines)
+    (r) =>
+      !matchesVetoedCuisine(`${r.name} ${r.cuisine ?? ""}`, constraints.vetoed_cuisines) &&
+      !matchesSilentDietaryRestriction(
+        `${r.name} ${r.cuisine ?? ""} ${(r.signature_dishes ?? []).join(" ")}`,
+        hardConstraints
+      )
   );
   const curatedPool =
     nonVetoedCurated.length >= targetRestaurantCount ? nonVetoedCurated : filteredCurated;
@@ -1370,7 +1456,8 @@ export async function recommendVerifiedSpots(params: {
     .filter((row) => !curatedNameSet.has(row.outlet_name.toLowerCase().trim()));
   const nonVetoedMuis = filteredMuis.filter(
     (row) =>
-      !matchesVetoedCuisine(`${row.outlet_name} ${row.cert_type ?? ""}`, constraints.vetoed_cuisines)
+      !matchesVetoedCuisine(`${row.outlet_name} ${row.cert_type ?? ""}`, constraints.vetoed_cuisines) &&
+      !matchesSilentDietaryRestriction(`${row.outlet_name} ${row.cert_type ?? ""}`, hardConstraints)
   );
   const muisPool = nonVetoedMuis.length >= targetRestaurantCount ? nonVetoedMuis : filteredMuis;
 
@@ -1426,12 +1513,21 @@ export async function recommendVerifiedSpots(params: {
             : "VEGETARIAN RULE: Every selected spot MUST support vegetarian diners (prefer curated_verified candidates with is_fully_vegetarian=true or has_vegetarian_options=true)."
           : "";
 
+        const extraSilentRules = hardConstraints
+          .filter((c) => c === "NO_PORK" || c === "NO_BEEF" || c === "NO_SEAFOOD")
+          .map((c) => c.replace("_", " "));
+        const silentDietaryInstruction =
+          extraSilentRules.length > 0
+            ? `SILENT DIETARY REQUIREMENTS: Avoid venues centered on ${extraSilentRules.join(", ")} (ensure suitable non-restricted mains exist for everyone).`
+            : "";
+
         const prompt = [
-          `You are MakanLah, an expert Singapore group dining concierge helping ${memberNames} pick dinner/lunch near ${zone.label}.`,
+          `You are MakanLah, a Singapore dining guide helping ${memberNames} pick a meal near ${zone.label}.`,
           isMuisLocked
-            ? `CRITICAL RULE: Because Marcus has a silent MUIS-Certified Halal hard lock, you MUST select EXACTLY ${targetRestaurantCount} outlets STRICTLY from the verified shortlist below. NEVER invent or substitute outlets outside the provided list.`
+            ? `CRITICAL RULE: Because a member requires MUIS-Certified Halal, you MUST select EXACTLY ${targetRestaurantCount} outlets STRICTLY from the verified shortlist below. NEVER invent or substitute outlets outside the provided list.`
             : `Select EXACTLY ${targetRestaurantCount} outlets STRICTLY from the verified shortlist below.`,
           vegInstruction,
+          silentDietaryInstruction,
           "Prefer `curated_verified` entries when they fit location, budget, and vibes closely, and supplement from `muis_registry` if a closer/better MUIS match exists.",
           outOfZoneNote ? `Note: ${outOfZoneNote}` : "",
           "",
@@ -1440,6 +1536,7 @@ export async function recommendVerifiedSpots(params: {
           "",
           "Active Constraints:",
           JSON.stringify({
+            hard_constraints: hardConstraints,
             location_anchor: constraints.location_anchor || zone.label,
             budget_max_sgd: constraints.budget_max_sgd,
             vetoed_cuisines: constraints.vetoed_cuisines,
@@ -1452,6 +1549,7 @@ export async function recommendVerifiedSpots(params: {
           JSON.stringify(combinedShortlist, null, 2),
           "",
           "Use Google Maps grounding to verify each selected outlet's live opening hours, typical per-person SGD price signal, cuisine, nearest MRT, and real vibe.",
+          "STYLE RULE FOR why_it_works: Write 1 ultra-concise, plain, scannable sentence (MAXIMUM 15-18 words). NEVER write a paragraph. NEVER mention 'Kopi' or 'loop'.",
           `Return ONLY a JSON object with key "recommendations" containing an array of ${targetRestaurantCount} items:`,
           `{`,
           `  "recommendations": [`,
@@ -1462,7 +1560,7 @@ export async function recommendVerifiedSpots(params: {
           `      "price_signal": "$12–$20 / pax",`,
           `      "opening_hours": "Open daily · 11:00 AM – 10:00 PM",`,
           `      "vibe_tags": ["Tag 1", "Tag 2", "Tag 3"],`,
-          `      "why_it_works": "One punchy sentence explaining why this works specifically for Wei Lin, Marcus & Priya (mentioning veg-friendly dishes if relevant).",`,
+          `      "why_it_works": "One crisp sentence (max 16 words) on why it fits everyone.",`,
           `      "nearest_mrt": "Bugis MRT",`,
           `      "walking_mins": 5,`,
           `      "maps_url": "Google Maps URL if grounded"`,
@@ -1549,8 +1647,9 @@ export async function recommendVerifiedSpots(params: {
                     : ["MUIS Certified", zone.label, "Group Friendly"],
               why_it_works:
                 item.why_it_works?.trim() ||
-                matchedCurated.group_fit_notes?.trim() ||
-                `Verified spot near ${zone.label} that keeps ${memberNames} covered on halal, budget, and vibe.`,
+                (matchedCurated.group_fit_notes && matchedCurated.group_fit_notes.trim().length <= 105
+                  ? matchedCurated.group_fit_notes.trim()
+                  : `${matchedCurated.is_muis_halal ? "MUIS-certified" : "Curated"} ${matchedCurated.cuisine || "spot"} near ${zone.label}, ${defaultPrice}.`),
               maps_url: safeMapsUrl,
               nearest_mrt: item.nearest_mrt?.trim() || zone.mrtName,
               walking_mins:
@@ -1616,7 +1715,7 @@ export async function recommendVerifiedSpots(params: {
                 : ["MUIS Certified", zone.label, "Group Friendly"],
             why_it_works:
               item.why_it_works?.trim() ||
-              `MUIS-verified spot near ${zone.label} that keeps ${memberNames} covered on halal, budget, and vibe.`,
+              `MUIS-certified spot near ${zone.label} fitting the group's budget and vibes.`,
             maps_url: safeMapsUrl,
             nearest_mrt: item.nearest_mrt?.trim() || zone.mrtName,
             walking_mins:

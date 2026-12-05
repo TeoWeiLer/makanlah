@@ -2,64 +2,50 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Poppins", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
-  color-scheme: dark;
-  --font-plus-jakarta-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+  --font-poppins: "Poppins", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-jetbrains-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --bg-obsidian: #06090e;
-  --surface-glass: rgba(12, 18, 28, 0.78);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --emerald-glow: rgba(16, 185, 129, 0.35);
-  --cyan-glow: rgba(6, 182, 212, 0.3);
+  --bg-beige: #faf6f0;
+  --bg-canvas: #f2eae0;
+  --surface-card: #ffffff;
+  --border-warm: #e8dfd1;
+  --brand-terracotta: #e04f26;
+  --brand-terracotta-hover: #c63d19;
+  --brand-tint: #fff2ec;
+  --brand-border: #fad7c8;
+  --text-charcoal: #1f1a17;
+  --text-muted: #6e6259;
 }
 
 html,
 body {
-  background-color: #06090e;
-  color: #f1f5f9;
+  background-color: #faf6f0;
+  color: #1f1a17;
   overscroll-behavior-y: none;
 }
 
-/* Ambient dark radial glows & subtle architectural grid */
-.bg-makan-ambient {
-  background-color: #06090e;
-  background-image:
-    radial-gradient(60% 45% at 18% 8%, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0) 68%),
-    radial-gradient(55% 45% at 84% 12%, rgba(6, 182, 212, 0.12) 0%, rgba(6, 182, 212, 0) 68%),
-    radial-gradient(50% 40% at 50% 96%, rgba(139, 92, 246, 0.1) 0%, rgba(139, 92, 246, 0) 70%);
+@media (min-width: 768px) {
+  html,
+  body {
+    background-color: #f2eae0;
+  }
 }
 
-.bg-makan-grid {
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
-  background-size: 32px 32px;
-  mask-image: radial-gradient(ellipse 75% 70% at 50% 40%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 40%, #000 35%, transparent 100%);
+.surface-card {
+  background-color: #ffffff;
+  border: 1px solid #e8dfd1;
+  box-shadow: 0 2px 12px rgba(31, 26, 23, 0.06);
 }
 
-.glass-surface {
-  background: rgba(10, 15, 24, 0.78);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.glass-card {
-  background: linear-gradient(155deg, rgba(17, 25, 39, 0.88) 0%, rgba(10, 15, 24, 0.92) 100%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-}
-
-/* Custom sleek dark scrollbars */
+/* Clean warm light scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.22) transparent;
+  scrollbar-color: rgba(110, 98, 89, 0.28) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -72,12 +58,12 @@ body {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(110, 98, 89, 0.25);
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 185, 129, 0.45);
+  background: rgba(224, 79, 38, 0.48);
 }
 
 .no-scrollbar {
@@ -89,21 +75,7 @@ body {
   display: none;
 }
 
-/* Smooth CSS Animations */
-@keyframes neon-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgba(16, 185, 129, 0.45),
-      0 0 14px rgba(16, 185, 129, 0.28);
-  }
-  50% {
-    box-shadow:
-      0 0 0 1px rgba(52, 211, 153, 0.8),
-      0 0 24px rgba(16, 185, 129, 0.52);
-  }
-}
-
+/* Crisp minimal animations */
 @keyframes shimmer-sweep {
   0% {
     transform: translateX(-100%);
@@ -119,38 +91,8 @@ body {
     transform: translateY(0px);
   }
   50% {
-    transform: translateY(-4px);
+    transform: translateY(-3px);
   }
-}
-
-@keyframes coffee-steam {
-  0% {
-    transform: translateY(4px) translateX(0px) scaleY(0.85);
-    opacity: 0;
-  }
-  30% {
-    opacity: 0.72;
-  }
-  70% {
-    opacity: 0.45;
-  }
-  100% {
-    transform: translateY(-10px) translateX(2px) scaleY(1.1);
-    opacity: 0;
-  }
-}
-
-@keyframes scan-beam {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(250%);
-  }
-}
-
-.animate-neon-pulse {
-  animation: neon-pulse 2.6s ease-in-out infinite;
 }
 
 .animate-shimmer {
@@ -165,30 +107,23 @@ body {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.08) 50%,
+    rgba(255, 255, 255, 0.72) 50%,
     transparent 100%
   );
   transform: translateX(-100%);
-  animation: shimmer-sweep 1.8s ease-in-out infinite;
+  animation: shimmer-sweep 1.5s ease-in-out infinite;
 }
 
 .animate-float {
   animation: subtle-float 3.2s ease-in-out infinite;
 }
 
-.animate-steam {
-  animation: coffee-steam 2.4s ease-in-out infinite;
-}
-
-.animate-scan-beam {
-  animation: scan-beam 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-
-/* MapLibre dark-mode polish */
+/* MapLibre light-mode polish */
 .maplibregl-ctrl-attrib {
-  background: rgba(6, 9, 14, 0.72) !important;
-  color: rgba(203, 213, 225, 0.75) !important;
+  background: rgba(255, 255, 255, 0.88) !important;
+  color: #6e6259 !important;
   backdrop-filter: blur(8px);
+  border: 1px solid #e8dfd1 !important;
   border-radius: 9999px !important;
   margin: 6px !important;
   padding: 2px 8px !important;
@@ -196,7 +131,7 @@ body {
 }
 
 .maplibregl-ctrl-attrib a {
-  color: rgba(110, 231, 183, 0.85) !important;
+  color: #e04f26 !important;
 }
 
 .maplibregl-canvas {

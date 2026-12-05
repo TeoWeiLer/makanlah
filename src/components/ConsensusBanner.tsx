@@ -10,7 +10,6 @@ import {
   Footprints,
   MapPin,
   ShieldCheck,
-  Sparkles,
   Utensils,
 } from "lucide-react";
 import type { PollOption } from "@/types/makanlah";
@@ -42,11 +41,11 @@ export function ConsensusBanner({
         const confetti = confettiModule.default;
         if (cancelled || !confetti) return;
 
-        const colors = ["#10b981", "#f59e0b", "#06b6d4", "#ec4899", "#a7f3d0"];
+        const colors = ["#E04F26", "#15803D", "#F59E0B", "#FB923C", "#FDE68A"];
 
         confetti({
-          particleCount: 70,
-          spread: 72,
+          particleCount: 65,
+          spread: 70,
           origin: { y: 0.62 },
           colors,
           disableForReducedMotion: true,
@@ -55,24 +54,24 @@ export function ConsensusBanner({
         window.setTimeout(() => {
           if (cancelled) return;
           confetti({
-            particleCount: 35,
+            particleCount: 30,
             angle: 60,
-            spread: 55,
+            spread: 52,
             origin: { x: 0.15, y: 0.68 },
             colors,
             disableForReducedMotion: true,
           });
           confetti({
-            particleCount: 35,
+            particleCount: 30,
             angle: 120,
-            spread: 55,
+            spread: 52,
             origin: { x: 0.85, y: 0.68 },
             colors,
             disableForReducedMotion: true,
           });
         }, 220);
       } catch {
-        // Ignore confetti load errors gracefully
+        // Ignore confetti errors gracefully
       }
     };
 
@@ -103,15 +102,15 @@ export function ConsensusBanner({
   const handleCopyWhatsApp = async () => {
     const badgeNote =
       winner.badge_type === "muis_verified"
-        ? "✅ MUIS-Verified Halal"
+        ? "✅ MUIS Halal"
         : winner.badge_type === "mixed_hawker"
-          ? "🍽️ Mixed-Group Hawker (MUIS Halal stalls verified)"
-          : "📍 Google Maps Verified";
+          ? "🍽️ Mixed Hawker (MUIS stalls available)"
+          : "📍 Verified";
 
     const vegNote = isFullyVeg
       ? " · 🌱 100% Vegetarian"
       : hasVegOptions
-        ? " · 🥗 Vegetarian-Friendly Options"
+        ? " · 🥗 Vegetarian-Friendly"
         : "";
 
     const mrtLine = winner.nearest_mrt
@@ -119,13 +118,13 @@ export function ConsensusBanner({
       : "";
 
     const inviteText = [
-      `🎉 MakanLah Consensus Locked!`,
+      `🎉 MakanLah! Spot Locked`,
       `🍽️ ${winner.name}`,
       `${badgeNote}${vegNote} · ${winner.price_signal}`,
       `📍 ${winner.address}${mrtLine}`,
-      `🗺️ Google Maps: ${mapsUrl}`,
+      `🗺️ ${mapsUrl}`,
       ``,
-      `See you kakis there! 🇸🇬`,
+      `See you there! 🇸🇬`,
     ].join("\n");
 
     try {
@@ -133,7 +132,6 @@ export function ConsensusBanner({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2400);
     } catch {
-      // Fallback copy via textarea
       const el = document.createElement("textarea");
       el.value = inviteText;
       document.body.appendChild(el);
@@ -147,127 +145,125 @@ export function ConsensusBanner({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20, scale: 0.94 }}
+      initial={{ opacity: 0, y: 18, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ type: "spring", stiffness: 320, damping: 24 }}
-      className="relative overflow-hidden rounded-2xl border border-emerald-400/50 bg-gradient-to-br from-emerald-950/90 via-slate-900/95 to-cyan-950/80 p-4 shadow-[0_0_40px_rgba(16,185,129,0.28)]"
+      transition={{ type: "spring", stiffness: 340, damping: 26 }}
+      className="overflow-hidden rounded-[20px] border border-[#FAD7C8] bg-white shadow-[0_2px_12px_rgba(31,26,23,0.06)]"
     >
-      {/* Ambient top shimmer */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-emerald-300/80 to-transparent" />
-
-      {/* Header row with Kopi celebrating */}
-      <div className="flex items-center gap-3">
+      {/* Top Celebration Header */}
+      <div className="flex items-center gap-3 bg-gradient-to-r from-[#FFF2EC] via-[#FAF6F0] to-emerald-50/70 px-4 py-3 border-b border-[#F3E6D8]">
         <div className="shrink-0">
-          <KopiMascot mood="celebrating" size={52} />
+          <KopiMascot mood="celebrating" size={44} />
         </div>
         <div className="min-w-0">
-          <h3 className="text-lg font-extrabold tracking-tight bg-gradient-to-r from-emerald-300 via-teal-200 to-cyan-300 bg-clip-text text-transparent">
-            Consensus Reached! 🎉
+          <h3 className="text-base font-extrabold tracking-tight text-[#1F1A17]">
+            Spot Locked! 🎉
           </h3>
-          <p className="text-xs text-slate-300 mt-0.5">
-            Everyone&apos;s locked in — zero &ldquo;anything lah&rdquo; drama.
+          <p className="text-xs text-[#6E6259]">
+            Everyone&apos;s in — time to makan.
           </p>
         </div>
       </div>
 
-      {/* Winner Summary Box */}
-      <div className="mt-3 rounded-xl border border-white/10 bg-black/35 p-3 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="font-bold text-[15px] text-white leading-tight">
-            {winner.name}
-          </div>
+      {/* Winner Details */}
+      <div className="p-4 space-y-3">
+        <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {winner.badge_type === "muis_verified" ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200">
-                <ShieldCheck className="h-3 w-3 text-emerald-300" />
-                MUIS Verified
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                MUIS Halal
               </span>
             ) : winner.badge_type === "mixed_hawker" ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/45 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
-                <Utensils className="h-3 w-3 text-amber-300" />
-                Mixed-Group Hawker
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                <Utensils className="h-3 w-3 text-amber-700" />
+                Mixed Hawker
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#EDE4D8] bg-[#FAF6F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#6E6259]">
                 <MapPin className="h-3 w-3" />
-                Maps Grounded
+                Verified
               </span>
             )}
 
             {isFullyVeg ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-lime-400/50 bg-lime-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-lime-200">
-                🌱 100% Vegetarian
+              <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-[11px] font-semibold text-green-700">
+                🌱 100% Veg
               </span>
             ) : hasVegOptions ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-teal-400/45 bg-teal-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-lime-200">
+              <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-[11px] font-semibold text-green-700">
                 🥗 Veg Options
               </span>
             ) : null}
           </div>
+
+          <h4 className="text-base font-bold text-[#1F1A17] leading-snug">
+            {winner.name}
+          </h4>
+
+          <p className="text-xs text-[#6E6259]">
+            <span className="font-semibold text-[#1F1A17]">
+              {winner.price_signal}
+            </span>{" "}
+            · {winner.address}
+          </p>
+
+          {winner.why_it_works && (
+            <p className="rounded-xl bg-[#FAF6F0] border border-[#EFE7DA] px-3 py-2 text-xs text-[#463D36]">
+              {winner.why_it_works}
+            </p>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-300">
-          <span className="font-semibold text-emerald-300">{winner.price_signal}</span>
-          <span>·</span>
-          <span className="text-slate-300">{winner.address}</span>
-        </div>
+        {/* Primary Action Row: Open 3D Map + Directions */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onOpen3DMap(winner, allOptions)}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#E04F26] px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#C63D19] active:scale-[0.98] cursor-pointer"
+          >
+            <Box className="h-3.5 w-3.5" />
+            Open 3D Map
+          </button>
 
-        <p className="text-xs leading-relaxed text-emerald-100/90 flex items-start gap-1.5 pt-0.5">
-          <Sparkles className="h-3.5 w-3.5 text-emerald-300 shrink-0 mt-0.5" />
-          <span>{winner.why_it_works}</span>
-        </p>
-      </div>
-
-      {/* Primary Action: Fly-To 3D Map */}
-      <div className="mt-3 space-y-2">
-        <button
-          type="button"
-          onClick={() => onOpen3DMap(winner, allOptions)}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-[0_0_24px_rgba(16,185,129,0.45)] transition hover:brightness-110 active:scale-[0.98] cursor-pointer"
-        >
-          <Box className="h-4 w-4" />
-          Fly-To 3D Map
-        </button>
-
-        {/* Secondary Maps & Invite Actions */}
-        <div className="grid grid-cols-3 gap-2">
           <a
             href={walkUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.05] px-2 py-2 text-center text-[11px] font-semibold text-slate-200 transition hover:border-emerald-400/40 hover:bg-emerald-500/15 hover:text-white"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98]"
           >
-            <Footprints className="h-3.5 w-3.5 text-emerald-300" />
-            <span className="leading-tight">Walk Dir</span>
+            <Footprints className="h-3.5 w-3.5" />
+            Directions
           </a>
+        </div>
 
+        {/* Secondary Action Row: Street View + Share WhatsApp */}
+        <div className="grid grid-cols-2 gap-2">
           <a
             href={streetViewUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/10 bg-white/[0.05] px-2 py-2 text-center text-[11px] font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:bg-cyan-500/15 hover:text-white"
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-[#EDE4D8] bg-[#FAF6F0] px-3 py-2 text-xs font-semibold text-[#1F1A17] transition hover:bg-[#F2EAE0]"
           >
-            <Eye className="h-3.5 w-3.5 text-cyan-300" />
-            <span className="leading-tight">Street View</span>
+            <Eye className="h-3.5 w-3.5 text-[#6E6259]" />
+            Street View
           </a>
 
           <button
             type="button"
             onClick={handleCopyWhatsApp}
-            className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center text-[11px] font-semibold transition active:scale-95 cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.98] cursor-pointer ${
               copied
-                ? "border-emerald-400/60 bg-emerald-500/25 text-emerald-100"
-                : "border-white/10 bg-white/[0.05] text-slate-200 hover:border-amber-400/40 hover:bg-amber-500/15 hover:text-white"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                : "border-[#EDE4D8] bg-[#FAF6F0] text-[#1F1A17] hover:bg-[#F2EAE0]"
             }`}
           >
             {copied ? (
-              <Check className="h-3.5 w-3.5 text-emerald-300" />
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
             ) : (
-              <Copy className="h-3.5 w-3.5 text-amber-300" />
+              <Copy className="h-3.5 w-3.5 text-[#6E6259]" />
             )}
-            <span className="leading-tight">
-              {copied ? "Copied! ✓" : "WhatsApp"}
-            </span>
+            {copied ? "Copied! ✓" : "Share WhatsApp"}
           </button>
         </div>
       </div>

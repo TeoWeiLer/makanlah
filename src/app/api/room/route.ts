@@ -81,11 +81,21 @@ function mergeConstraints(
       ? (rawConstraints as Partial<ActiveConstraints>)
       : {};
   const hard = extractHardConstraints(profiles, base as ActiveConstraints);
+  const hasVegLock = hard.includes("VEGETARIAN");
+  const needsVegetarian = Boolean(base.needs_vegetarian || hasVegLock);
+  const vegetarianMode =
+    base.vegetarian_mode === "fully_vegetarian"
+      ? "fully_vegetarian"
+      : needsVegetarian
+        ? "veg_options"
+        : "none";
 
   return {
     ...DEFAULT_CONSTRAINTS,
     ...base,
     hard_constraints: hard.length > 0 ? hard : ["MUIS_HALAL"],
+    needs_vegetarian: needsVegetarian,
+    vegetarian_mode: vegetarianMode,
     vetoed_cuisines: Array.isArray(base.vetoed_cuisines) ? base.vetoed_cuisines : [],
     desired_vibes: Array.isArray(base.desired_vibes) ? base.desired_vibes : [],
   };
@@ -167,13 +177,17 @@ export async function GET() {
       }
     }
 
+    const rawRoomName =
+      roomRow && typeof roomRow.name === "string" ? roomRow.name.trim() : "";
+    const resolvedRoomName =
+      !rawRoomName || rawRoomName.toLowerCase().startsWith("dinner tonight lah")
+        ? "MakanLah!"
+        : rawRoomName;
+
     const room: Room = roomRow
       ? {
           id: String(roomRow.id),
-          name:
-            typeof roomRow.name === "string" && roomRow.name.trim()
-              ? roomRow.name.trim()
-              : DEMO_ROOM.name,
+          name: resolvedRoomName,
           member_ids: Array.isArray(roomRow.member_ids) && roomRow.member_ids.length > 0
             ? roomRow.member_ids.map(String)
             : profiles.map((p) => p.id),
