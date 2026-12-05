@@ -44,8 +44,10 @@ import { DemoControlsModal, QrJoinModal } from "./QrAndDemoModals";
 import { PollCardList } from "./PollCardList";
 import { ConsensusBanner } from "./ConsensusBanner";
 import { Map3DSheet } from "./Map3DSheet";
+import { VenueShieldCard, type VenueShieldData } from "./VenueShieldCard";
 
 const STARTER_CHIPS = [
+  "How about Swee Choon? 🥟",
   "Near Bugis tonight",
   "Under $25 pls",
   "Need veg options",
@@ -76,6 +78,38 @@ type PollWithMeta = Poll & {
   message_id?: string | null;
   winning_option_id?: string | null;
 };
+type MessageWithMetadata = Message & {
+  metadata?: Record<string, unknown> | null;
+};
+
+function extractShieldEvent(msg: Message): VenueShieldData | null {
+  const metaShield = (msg as MessageWithMetadata).metadata?.shield;
+  if (
+    metaShield &&
+    typeof metaShield === "object" &&
+    "venue_name" in metaShield &&
+    "status" in metaShield
+  ) {
+    return metaShield as VenueShieldData;
+  }
+
+  const trimmed = msg.content?.trim();
+  if (!trimmed || !trimmed.startsWith("{")) return null;
+  try {
+    const parsed = JSON.parse(trimmed) as { shield?: VenueShieldData };
+    if (
+      parsed.shield &&
+      typeof parsed.shield === "object" &&
+      "venue_name" in parsed.shield &&
+      "status" in parsed.shield
+    ) {
+      return parsed.shield;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
 
 function normalizeKey(str: string): string {
   return str.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -101,6 +135,23 @@ function isMuisHalalProfile(profile?: Profile | null): boolean {
     return JSON.stringify(hc).toLowerCase().includes("muis");
   }
   return false;
+}
+
+function recomputeHardConstraintsFromProfiles(profiles: Profile[]): string[] {
+  const set = new Set<string>();
+  for (const p of profiles) {
+    if (isMuisHalalProfile(p)) set.add("MUIS_HALAL");
+    const hc = p.hard_constraints;
+    if (Array.isArray(hc)) {
+      for (const item of hc) {
+        const s = String(item).trim().toUpperCase();
+        if (s) set.add(s);
+      }
+    } else if (typeof hc === "string" && hc.trim()) {
+      set.add(hc.trim().toUpperCase());
+    }
+  }
+  return Array.from(set);
 }
 
 function getProfileQuickTags(profile: Profile): string[] {
@@ -288,6 +339,8 @@ export function MakanLahApp() {
   const [isResetting, setIsResetting] = useState(false);
   const [isTriggeringFallback, setIsTriggeringFallback] = useState(false);
   const [isAddingProfile, setIsAddingProfile] = useState(false);
+  const [isStartingSwapPoll, setIsStartingSwapPoll] = useState(false);
+  const [showDemoSwitcher, setShowDemoSwitcher] = useState(false);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [showProfilesModal, setShowProfilesModal] = useState(false);
@@ -713,6 +766,148 @@ export function MakanLahApp() {
     [isJoinUrl, showJoinPicker, showToast]
   );
 
+  // Edit an existing member profile via PATCH /api/profiles
+  const handleUpdateProfile = useCallback(
+    async (profileId: string, input: NewProfileInput) => {
+      setIsAddingProfile(true);
+      try {
+        const res = await fetch("/api/profiles", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            profileId,
+            roomId: roomRef.current.id,
+            ...input,
+          }),
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          profile?: Profile;
+          room?: Room;
+        };
+
+        const updatedProfile: Profile = data.profile ?? {
+          ...(profilesRef.current.find((p) => p.id === profileId) ?? {
+            id: profileId,
+            name: input.name,
+            avatar_emoji: input.avatar_emoji,
+            hard_constraints: input.silent_requirements,
+            halal_tier: input.silent_requirements.includes("MUIS_HALAL")
+              ? "MUIS_CERTIFIED_ONLY"
+              : "NONE",
+            soft_prefs: {
+              favorite_cuisines: input.favorite_cuisines,
+              vibe_prefs: input.vibe_prefs,
+            },
+          }),
+          name: input.name,
+          avatar_emoji: input.avatar_emoji,
+          hard_constraints: input.silent_requirements,
+          halal_tier: input.silent_requirements.includes("MUIS_HALAL")
+            ? "MUIS_CERTIFIED_ONLY"
+            : "NONE",
+          soft_prefs: {
+            favorite_cuisines: input.favorite_cuisines,
+            vibe_prefs: input.vibe_prefs,
+          },
+        };
+
+        const nextProfiles = profilesRef.current.map((p) =>
+          p.id === profileId ? updatedProfile : p
+        );
+        setProfiles(nextProfiles);
+
+        if (data.room) {
+          setRoom(data.room);
+          if (data.room.active_constraints) {
+            setConstraints((prev) => ({
+              ...DEFAULT_CONSTRAINTS,
+              ...prev,
+              ...data.room!.active_constraints,
+            }));
+          }
+        } else {
+          const hardLocks = recomputeHardConstraintsFromProfiles(nextProfiles);
+          setConstraints((prev) => ({
+            ...prev,
+            hard_constraints: hardLocks,
+            needs_vegetarian: hardLocks.includes("VEGETARIAN"),
+          }));
+        }
+
+        showToast(`Updated ${updatedProfile.avatar_emoji} ${updatedProfile.name}`);
+      } catch {
+        showToast("Couldn't update profile — try again.");
+      } finally {
+        setIsAddingProfile(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Remove a member profile from the room via DELETE /api/profiles
+  const handleRemoveProfile = useCallback(
+    async (profileId: string) => {
+      if (profilesRef.current.length <= 1) return;
+      setIsAddingProfile(true);
+      try {
+        const res = await fetch(
+          `/api/profiles?profileId=${encodeURIComponent(
+            profileId
+          )}&roomId=${encodeURIComponent(roomRef.current.id)}`,
+          { method: "DELETE" }
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          room?: Room;
+          removedProfileId?: string;
+        };
+
+        const removed = profilesRef.current.find((p) => p.id === profileId);
+        const nextProfiles = profilesRef.current.filter(
+          (p) => p.id !== profileId
+        );
+        setProfiles(nextProfiles);
+
+        if (activeUserId === profileId && nextProfiles[0]) {
+          setActiveUserId(nextProfiles[0].id);
+        }
+
+        if (data.room) {
+          setRoom(data.room);
+          if (data.room.active_constraints) {
+            setConstraints((prev) => ({
+              ...DEFAULT_CONSTRAINTS,
+              ...prev,
+              ...data.room!.active_constraints,
+            }));
+          }
+        } else {
+          const hardLocks = recomputeHardConstraintsFromProfiles(nextProfiles);
+          setRoom((prev) => ({
+            ...prev,
+            member_ids: prev.member_ids.filter((id) => id !== profileId),
+          }));
+          setConstraints((prev) => ({
+            ...prev,
+            hard_constraints: hardLocks,
+            needs_vegetarian: hardLocks.includes("VEGETARIAN"),
+          }));
+        }
+
+        if (removed) {
+          showToast(`Removed ${removed.name}`);
+        }
+      } catch {
+        showToast("Couldn't remove profile — try again.");
+      } finally {
+        setIsAddingProfile(false);
+      }
+    },
+    [activeUserId, showToast]
+  );
+
   // Send a chat message
   const sendMessageContent = useCallback(
     async (rawText: string, overrideSenderId?: string) => {
@@ -754,6 +949,8 @@ export function MakanLahApp() {
         const data = (await res.json()) as {
           message?: Message;
           activeConstraints?: ActiveConstraints;
+          shieldMessage?: Message | null;
+          shieldEvent?: VenueShieldData | null;
         };
 
         if (data.message) {
@@ -764,6 +961,26 @@ export function MakanLahApp() {
             }
             return prev.map((m) => (m.id === tempId ? saved : m));
           });
+        }
+
+        if (data.shieldMessage) {
+          const incomingShield = data.shieldMessage;
+          setMessages((prev) =>
+            prev.some((m) => m.id === incomingShield.id)
+              ? prev
+              : [...prev, incomingShield]
+          );
+        } else if (data.shieldEvent) {
+          const localShieldMsg: MessageWithMetadata = {
+            id: `shield-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            room_id: roomRef.current.id,
+            sender_id: senderId,
+            content: JSON.stringify({ shield: data.shieldEvent }),
+            message_type: "ai_nudge",
+            created_at: new Date().toISOString(),
+            metadata: { shield: data.shieldEvent },
+          };
+          setMessages((prev) => [...prev, localShieldMsg]);
         }
 
         if (data.activeConstraints) {
@@ -878,6 +1095,51 @@ export function MakanLahApp() {
     [isSearching, showToast]
   );
 
+  // Launch an instant live poll from Awkwardness Shield swap options
+  const handleStartSwapPoll = useCallback(
+    async (options: PollOption[]) => {
+      if (isStartingSwapPoll || options.length === 0) return;
+      setIsStartingSwapPoll(true);
+      try {
+        const res = await fetch("/api/recommend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roomId: roomRef.current.id,
+            customOptions: options,
+            constraints: constraintsRef.current,
+            profiles: profilesRef.current,
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          poll?: Poll;
+          message?: Message;
+        };
+
+        if (data.poll) {
+          const newPoll = data.poll;
+          setPolls((prev) =>
+            prev.some((p) => p.id === newPoll.id)
+              ? prev.map((p) => (p.id === newPoll.id ? newPoll : p))
+              : [...prev, newPoll]
+          );
+        }
+        if (data.message) {
+          const newMsg = data.message;
+          setMessages((prev) =>
+            prev.some((m) => m.id === newMsg.id) ? prev : [...prev, newMsg]
+          );
+        }
+      } catch {
+        showToast("Couldn't start swap poll — try again.");
+      } finally {
+        setIsStartingSwapPoll(false);
+      }
+    },
+    [isStartingSwapPoll, showToast]
+  );
+
   // Vote on a poll option
   const handleVote = useCallback(
     async (pollId: string, optionId: string, vote: VoteType) => {
@@ -959,6 +1221,91 @@ export function MakanLahApp() {
       }
     },
     [activeUserId, handleRecommend, showToast]
+  );
+
+  // 1-Tap Solo Organizer Spot Lock
+  const handleLockSpot = useCallback(
+    async (pollId: string, optionId: string) => {
+      const targetPoll = pollsRef.current.find((p) => p.id === pollId);
+      if (!targetPoll) return;
+
+      const userId = activeUserId;
+      const optimisticVotes = [
+        ...votesRef.current.filter(
+          (v) =>
+            !(
+              v.poll_id === pollId &&
+              v.user_id === userId &&
+              v.option_id === optionId
+            )
+        ),
+        {
+          poll_id: pollId,
+          user_id: userId,
+          option_id: optionId,
+          vote: "love" as VoteType,
+        },
+      ];
+      setVotes(optimisticVotes);
+      setPolls((prev) =>
+        prev.map((p) =>
+          p.id === pollId
+            ? { ...p, status: "consensus", winning_option_id: optionId }
+            : p
+        )
+      );
+      setConsensusMap((prev) => ({ ...prev, [pollId]: optionId }));
+      setIsVoting(true);
+
+      try {
+        const res = await fetch("/api/vote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            pollId,
+            userId,
+            optionId,
+            vote: "love",
+            lockImmediately: true,
+            memberIds: profilesRef.current.map((p) => p.id),
+            currentVotes: optimisticVotes.filter((v) => v.poll_id === pollId),
+            options: targetPoll.options,
+          }),
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          votes?: PollVote[];
+          status?: string;
+          consensusOptionId?: string | null;
+        };
+
+        if (Array.isArray(data.votes)) {
+          setVotes((prev) => [
+            ...prev.filter((v) => v.poll_id !== pollId),
+            ...data.votes!,
+          ]);
+        }
+        if (data.status) {
+          setPolls((prev) =>
+            prev.map((p) =>
+              p.id === pollId ? { ...p, status: data.status! } : p
+            )
+          );
+        }
+        if (data.consensusOptionId) {
+          setConsensusMap((prev) => ({
+            ...prev,
+            [pollId]: data.consensusOptionId!,
+          }));
+        }
+      } catch {
+        // Optimistic lock already applied locally
+      } finally {
+        setIsVoting(false);
+      }
+    },
+    [activeUserId]
   );
 
   // Open 3D Fly-To Map Sheet
@@ -1071,6 +1418,7 @@ export function MakanLahApp() {
           activeUserId={activeUserId}
           isVoting={isVoting}
           onVote={handleVote}
+          onLockSpot={handleLockSpot}
           onOpen3DMap={handleOpen3DMap}
           consensusOptionId={winnerId}
         />
@@ -1241,8 +1589,11 @@ export function MakanLahApp() {
                     key={profile.id}
                     type="button"
                     onClick={() => {
-                      if (!isJudgeView) setActiveUserId(profile.id);
-                      else setShowProfilesModal(true);
+                      if (!isJudgeView && showDemoSwitcher) {
+                        setActiveUserId(profile.id);
+                      } else {
+                        setShowProfilesModal(true);
+                      }
                     }}
                     className={`flex w-full items-start gap-2.5 rounded-[18px] border p-2.5 text-left transition cursor-pointer ${
                       isCurrent
@@ -1322,6 +1673,22 @@ export function MakanLahApp() {
               <QrCode className="h-3.5 w-3.5" />
               Show Live QR Code
             </button>
+            {!isJudgeView && (
+              <button
+                type="button"
+                onClick={() => setShowDemoSwitcher((v) => !v)}
+                className="flex w-full items-center justify-between rounded-xl border border-[#EDE4D8] bg-white px-3 py-1.5 text-[11px] font-medium text-[#6E6259] hover:text-[#1F1A17] transition cursor-pointer"
+              >
+                <span>Demo Persona Switcher</span>
+                <span
+                  className={`font-bold ${
+                    showDemoSwitcher ? "text-[#E04F26]" : "text-[#9A8E83]"
+                  }`}
+                >
+                  {showDemoSwitcher ? "On" : "Off"}
+                </span>
+              </button>
+            )}
           </div>
         </aside>
 
@@ -1479,6 +1846,21 @@ export function MakanLahApp() {
               {/* Message & Poll Stream */}
               <AnimatePresence initial={false}>
                 {messages.map((msg) => {
+                  if (msg.message_type === "ai_nudge") {
+                    const shield = extractShieldEvent(msg);
+                    if (!shield) return null;
+                    return (
+                      <div key={msg.id}>
+                        <VenueShieldCard
+                          shield={shield}
+                          onOpen3DMap={handleOpen3DMap}
+                          onStartSwapPoll={handleStartSwapPoll}
+                          isStartingPoll={isStartingSwapPoll}
+                        />
+                      </div>
+                    );
+                  }
+
                   if (msg.message_type === "poll") {
                     const pid = extractPollId(msg.content, polls, msg.id);
                     const matchedPoll = pid
@@ -1614,25 +1996,24 @@ export function MakanLahApp() {
             </div>
           </div>
 
-          {/* Bottom Composer + Horizontal Scrollable Persona Switcher */}
+          {/* Bottom Composer + Optional Demo Persona Switcher */}
           <div className="shrink-0 border-t border-[#E8DFD1] bg-white px-3 lg:px-6 pt-2.5 pb-3">
             <div className="max-w-3xl mx-auto w-full space-y-2">
-          {/* Subtle quick trigger when user has chatted but CTA not shown yet */}
-          {!showProactiveNudge &&
-            !hasOpenOrConsensusPoll &&
-            !isSearching &&
-            textMessageCount > 0 && (
-              <div className="flex justify-end px-1">
-                <button
-                  type="button"
-                  onClick={() => handleRecommend({ useFallback: false })}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#E04F26] hover:text-[#C63D19] transition cursor-pointer"
-                >
-                  Find spots
-                  <ArrowRight className="h-3 w-3" />
-                </button>
-              </div>
-            )}
+              {/* Always-Ready Find Makan Spots CTA right above composer once >= 1 message sent */}
+              {!hasOpenOrConsensusPoll &&
+                !isSearching &&
+                textMessageCount >= 1 && (
+                  <div className="flex items-center justify-end">
+                    <button
+                      type="button"
+                      onClick={() => handleRecommend({ useFallback: false })}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#E04F26] px-4 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-[#C63D19] active:scale-95 cursor-pointer"
+                    >
+                      <span>Find Makan Spots</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
 
           {/* Chat Input Form */}
           <form onSubmit={handleSubmitForm} className="flex items-center gap-2">
@@ -1654,8 +2035,8 @@ export function MakanLahApp() {
             </button>
           </form>
 
-          {/* Horizontal Scrollable Persona Switcher (Hidden in QR/Judge View) */}
-          {!isJudgeView && profiles.length > 0 && (
+          {/* Horizontal Scrollable Persona Switcher (Hidden by default; opt-in via Demo Persona Switcher toggle) */}
+          {!isJudgeView && showDemoSwitcher && profiles.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
               {profiles.map((profile) => {
                 const isActive = profile.id === activeUserId;
@@ -1797,6 +2178,8 @@ export function MakanLahApp() {
         onClose={() => setShowProfilesModal(false)}
         profiles={profiles}
         onAddProfile={handleAddProfile}
+        onUpdateProfile={handleUpdateProfile}
+        onRemoveProfile={handleRemoveProfile}
         isAddingProfile={isAddingProfile}
       />
 

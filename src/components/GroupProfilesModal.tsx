@@ -7,9 +7,11 @@ import {
   Check,
   Loader2,
   Lock,
+  Pencil,
   Plus,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserPlus,
   Users,
   Utensils,
@@ -30,6 +32,8 @@ export interface GroupProfilesModalProps {
   onClose: () => void;
   profiles: Profile[];
   onAddProfile: (input: NewProfileInput) => Promise<void>;
+  onUpdateProfile?: (profileId: string, input: NewProfileInput) => Promise<void>;
+  onRemoveProfile?: (profileId: string) => Promise<void>;
   isAddingProfile?: boolean;
 }
 
@@ -169,9 +173,12 @@ export function GroupProfilesModal({
   onClose,
   profiles,
   onAddProfile,
+  onUpdateProfile,
+  onRemoveProfile,
   isAddingProfile = false,
 }: GroupProfilesModalProps) {
-  const [view, setView] = useState<"list" | "add">("list");
+  const [view, setView] = useState<"list" | "form">("list");
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [avatarEmoji, setAvatarEmoji] = useState<string>("🍜");
   const [favoriteCuisines, setFavoriteCuisines] = useState<string[]>([]);
@@ -179,11 +186,25 @@ export function GroupProfilesModal({
   const [vibePrefs, setVibePrefs] = useState<string[]>([]);
   const [silentRequirements, setSilentRequirements] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const resetForm = () => {
+    setEditingProfileId(null);
+    setName("");
+    setAvatarEmoji("🍜");
+    setFavoriteCuisines([]);
+    setCustomCuisine("");
+    setVibePrefs([]);
+    setSilentRequirements([]);
+    setErrorMsg(null);
+  };
 
   useEffect(() => {
     if (!open) {
       setView("list");
+      setEditingProfileId(null);
+      setRemovingId(null);
       setErrorMsg(null);
       return;
     }
@@ -194,14 +215,38 @@ export function GroupProfilesModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
 
-  const resetForm = () => {
-    setName("");
-    setAvatarEmoji("🍜");
-    setFavoriteCuisines([]);
+  const openAddForm = () => {
+    resetForm();
+    setView("form");
+  };
+
+  const openEditForm = (profile: Profile) => {
+    const prefs = parseSoftPrefs(profile.soft_prefs);
+    const cuisines = [...prefs.favoriteCuisines];
+    const vibes = [...prefs.vibePrefs];
+
+    if (prefs.otherTags.length > 0) {
+      for (const tag of prefs.otherTags) {
+        const matchedVibe = VIBE_OPTIONS.find(
+          (v) => v.toLowerCase() === tag.toLowerCase() || tag.toLowerCase().includes(v.toLowerCase())
+        );
+        if (matchedVibe) {
+          if (!vibes.includes(matchedVibe)) vibes.push(matchedVibe);
+        } else if (!cuisines.some((c) => c.toLowerCase() === tag.toLowerCase())) {
+          cuisines.push(tag);
+        }
+      }
+    }
+
+    setEditingProfileId(profile.id);
+    setName(profile.name);
+    setAvatarEmoji(profile.avatar_emoji || "🍜");
+    setFavoriteCuisines(cuisines);
     setCustomCuisine("");
-    setVibePrefs([]);
-    setSilentRequirements([]);
+    setVibePrefs(vibes);
+    setSilentRequirements(getProfileSilentRequirements(profile).map((r) => r.key));
     setErrorMsg(null);
+    setView("form");
   };
 
   const toggleItem = (
@@ -231,13 +276,18 @@ export function GroupProfilesModal({
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      await onAddProfile({
+      const payload: NewProfileInput = {
         name: trimmedName,
         avatar_emoji: avatarEmoji,
         favorite_cuisines: favoriteCuisines,
         vibe_prefs: vibePrefs,
         silent_requirements: silentRequirements,
-      });
+      };
+      if (editingProfileId && onUpdateProfile) {
+        await onUpdateProfile(editingProfileId, payload);
+      } else {
+        await onAddProfile(payload);
+      }
       resetForm();
       setView("list");
     } catch (err) {
@@ -247,7 +297,21 @@ export function GroupProfilesModal({
     }
   };
 
+  const handleRemove = async (profileId: string) => {
+    if (!onRemoveProfile || profiles.length <= 1 || removingId) return;
+    setErrorMsg(null);
+    setRemovingId(profileId);
+    try {
+      await onRemoveProfile(profileId);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Could not remove profile.");
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
   const isBusy = submitting || isAddingProfile;
+  const isEditing = Boolean(editingProfileId);
 
   return (
     <AnimatePresence>
@@ -284,12 +348,12 @@ export function GroupProfilesModal({
             {/* Header */}
             <div className="flex items-center justify-between gap-2 border-b border-[#F2EAE0] px-5 pt-3.5 pb-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                {view === "add" ? (
+                {view === "form" ? (
                   <button
                     type="button"
                     onClick={() => {
+                      resetForm();
                       setView("list");
-                      setErrorMsg(null);
                     }}
                     aria-label="Back to profiles"
                     className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E8DFD1] bg-[#FAF6F0] text-[#1F1A17] hover:bg-[#F2EAE0]"
@@ -303,11 +367,17 @@ export function GroupProfilesModal({
                 )}
                 <div className="min-w-0">
                   <h2 className="truncate text-[16px] font-extrabold tracking-tight text-[#1F1A17]">
-                    {view === "add" ? "Add Profile" : "Group Profiles"}
+                    {view === "form"
+                      ? isEditing
+                        ? "Edit Profile"
+                        : "Add Profile"
+                      : "Group Profiles"}
                   </h2>
                   <p className="truncate text-[11.5px] text-[#6E6259]">
-                    {view === "add"
-                      ? "Save dietary locks & food preferences"
+                    {view === "form"
+                      ? isEditing
+                        ? "Update dietary locks & food preferences"
+                        : "Save dietary locks & food preferences"
                       : `${profiles.length} ${profiles.length === 1 ? "member" : "members"} in this group`}
                   </p>
                 </div>
@@ -317,7 +387,7 @@ export function GroupProfilesModal({
                 {view === "list" && (
                   <button
                     type="button"
-                    onClick={() => setView("add")}
+                    onClick={openAddForm}
                     className="inline-flex items-center gap-1 rounded-full bg-[#E04F26] px-3 py-1.5 text-[12px] font-bold text-white shadow-xs transition-colors hover:bg-[#C63D19] active:scale-95"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
@@ -348,6 +418,12 @@ export function GroupProfilesModal({
                     </span>
                   </div>
 
+                  {errorMsg && (
+                    <p className="rounded-xl border border-[#FAD7C8] bg-[#FFF2EC] px-3 py-2 text-[12px] font-semibold text-[#B33714]">
+                      {errorMsg}
+                    </p>
+                  )}
+
                   {profiles.map((profile) => {
                     const silentLocks = getProfileSilentRequirements(profile);
                     const prefs = parseSoftPrefs(profile.soft_prefs);
@@ -355,6 +431,8 @@ export function GroupProfilesModal({
                       prefs.favoriteCuisines.length > 0 ||
                       prefs.vibePrefs.length > 0 ||
                       prefs.otherTags.length > 0;
+                    const isRemovingThis = removingId === profile.id;
+                    const disableRemove = profiles.length <= 1 || Boolean(removingId);
 
                     return (
                       <div
@@ -379,6 +457,45 @@ export function GroupProfilesModal({
                               </div>
                             </div>
                           </div>
+
+                          {/* Subtle Edit & Remove Actions */}
+                          {(onUpdateProfile || onRemoveProfile) && (
+                            <div className="flex shrink-0 items-center gap-1">
+                              {onUpdateProfile && (
+                                <button
+                                  type="button"
+                                  onClick={() => openEditForm(profile)}
+                                  aria-label={`Edit ${profile.name}`}
+                                  title={`Edit ${profile.name}`}
+                                  className="inline-flex h-8 items-center gap-1 rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 text-[11px] font-semibold text-[#6E6259] transition-colors hover:border-[#FAD7C8] hover:bg-[#FFF2EC] hover:text-[#E04F26] active:scale-95"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                  <span>Edit</span>
+                                </button>
+                              )}
+
+                              {onRemoveProfile && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemove(profile.id)}
+                                  disabled={disableRemove}
+                                  aria-label={`Remove ${profile.name}`}
+                                  title={
+                                    profiles.length <= 1
+                                      ? "At least 1 member required"
+                                      : `Remove ${profile.name}`
+                                  }
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#E8DFD1] bg-white text-[#9A8E83] transition-colors hover:border-[#FAD7C8] hover:bg-[#FFF2EC] hover:text-[#E04F26] active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+                                >
+                                  {isRemovingThis ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#E04F26]" />
+                                  ) : (
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         {/* Silent Requirements */}
@@ -474,7 +591,7 @@ export function GroupProfilesModal({
                 </div>
               </>
             ) : (
-              /* Add Profile Form */
+              /* Add / Edit Profile Form */
               <form
                 onSubmit={handleSubmit}
                 className="flex flex-1 flex-col overflow-hidden"
@@ -675,10 +792,10 @@ export function GroupProfilesModal({
                     {isBusy ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Saving Profile...</span>
+                        <span>{isEditing ? "Saving Changes..." : "Saving Profile..."}</span>
                       </>
                     ) : (
-                      <span>Save Profile</span>
+                      <span>{isEditing ? "Save Changes" : "Save Profile"}</span>
                     )}
                   </button>
                 </div>

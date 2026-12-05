@@ -177,6 +177,16 @@ export async function GET() {
       }
     }
 
+    const roomMemberIdSet =
+      roomRow && Array.isArray(roomRow.member_ids) && roomRow.member_ids.length > 0
+        ? new Set(roomRow.member_ids.map(String))
+        : null;
+
+    const activeProfiles =
+      roomMemberIdSet && profiles.some((p) => roomMemberIdSet.has(p.id))
+        ? profiles.filter((p) => roomMemberIdSet.has(p.id))
+        : profiles;
+
     const rawRoomName =
       roomRow && typeof roomRow.name === "string" ? roomRow.name.trim() : "";
     const resolvedRoomName =
@@ -188,15 +198,16 @@ export async function GET() {
       ? {
           id: String(roomRow.id),
           name: resolvedRoomName,
-          member_ids: Array.isArray(roomRow.member_ids) && roomRow.member_ids.length > 0
-            ? roomRow.member_ids.map(String)
-            : profiles.map((p) => p.id),
-          active_constraints: mergeConstraints(roomRow.active_constraints, profiles),
+          member_ids:
+            Array.isArray(roomRow.member_ids) && roomRow.member_ids.length > 0
+              ? roomRow.member_ids.map(String)
+              : activeProfiles.map((p) => p.id),
+          active_constraints: mergeConstraints(roomRow.active_constraints, activeProfiles),
         }
       : {
           ...DEMO_ROOM,
-          member_ids: profiles.map((p) => p.id),
-          active_constraints: mergeConstraints(DEFAULT_CONSTRAINTS, profiles),
+          member_ids: activeProfiles.map((p) => p.id),
+          active_constraints: mergeConstraints(DEFAULT_CONSTRAINTS, activeProfiles),
         };
 
     const messagesRes = await supabase
@@ -230,6 +241,10 @@ export async function GET() {
             ? m.message_type
             : "text",
         created_at: String(m.created_at ?? new Date().toISOString()),
+        metadata:
+          m.metadata && typeof m.metadata === "object"
+            ? (m.metadata as Record<string, unknown>)
+            : null,
       })
     );
 
@@ -267,7 +282,7 @@ export async function GET() {
 
     const payload: RoomBootstrapPayload = {
       room,
-      profiles,
+      profiles: activeProfiles,
       messages,
       polls,
       votes,

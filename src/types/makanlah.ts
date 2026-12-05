@@ -22,6 +22,8 @@ export interface DecisionSignals {
   wants_hawker_confidence: number;
   needs_vegetarian?: boolean;
   needs_vegetarian_confidence?: number;
+  specific_venue_suggested?: boolean;
+  specific_venue_confidence?: number;
   indecision_score: number; // 0..1 normalized
   location_zone: string;
   location_zone_confidence: number;
@@ -40,6 +42,8 @@ export interface ActiveConstraints {
   wants_hawker?: boolean;
   needs_vegetarian?: boolean;
   vegetarian_mode?: "none" | "veg_options" | "fully_vegetarian";
+  suggested_venue_name?: string | null;
+  suggested_venue_vibe?: string | null;
   indecision_score?: number;
   last_analyzed_message_at?: string;
   decisions?: DecisionSignals;
@@ -60,6 +64,16 @@ export interface Message {
   content: string;
   message_type: "text" | "ai_nudge" | "poll";
   created_at: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface VenueShieldEvent {
+  venue_name: string;
+  status: "verified_ok" | "needs_swap";
+  reason: string;
+  cert_number?: string | null;
+  swap_options?: PollOption[];
+  triggered_by_message_id?: string;
 }
 
 export interface HawkerStallSummary {

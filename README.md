@@ -22,6 +22,8 @@ Deciding where to eat with a mixed group of friends in Singapore usually gets st
 
 ## Key Features
 
+- **🛡️ Smart Halal Swap ("Awkwardness Shield"):** If someone suggests a non-Halal spot in chat (like *"How about Swee Choon?"*), `gemini-decision-1` spots the restaurant name, checks all **3,747 MUIS certificates** deterministically, and quietly drops **2 verified Halal same-vibe swaps** with a 1-tap **"Vote on These Swaps →"** button—before anyone has to awkwardly say *"sorry, I can't eat there."*
+- **Solo Organizer OR Live Multi-Phone Voting:** One person can add/edit friends' profiles, chat naturally as themselves, and lock a spot in 1 tap (**`Pick Spot ✓`**)—or share the **QR code (`?join=1`)** so friends scan, pick their profile, and vote live via Supabase Realtime.
 - **Responsive Mobile & Desktop Experience:** Native full-bleed mobile chat on phones, and a spacious 2-column desktop workspace (sidebar for filters, profiles & QR join + roomy main chat & poll grid) on laptops.
 - **Add Friends Anytime:** Tap **Profiles** at the top to add new group members with their favourite cuisines, vibes, and silent dietary requirements.
 - **QR Code Join & Voter Picker (`?join=1`):** Friends or demo judges scan the QR code, choose who they are (or add themselves), and vote live via Supabase Realtime.

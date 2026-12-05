@@ -8,6 +8,7 @@ interface VoteBody {
   userId?: string;
   optionId?: string;
   vote?: VoteType;
+  lockImmediately?: boolean;
   memberIds?: string[];
   currentVotes?: PollVote[];
   options?: PollOption[];
@@ -130,7 +131,12 @@ export async function POST(request: Request) {
     const pollId = body.pollId?.trim();
     const userId = body.userId?.trim();
     const optionId = body.optionId?.trim();
-    const vote = body.vote;
+    const lockImmediately = Boolean(body.lockImmediately);
+    const vote: VoteType | undefined = lockImmediately
+      ? isValidVote(body.vote)
+        ? body.vote
+        : "love"
+      : body.vote;
 
     if (!pollId || !userId || !optionId || !isValidVote(vote)) {
       return NextResponse.json(
@@ -228,11 +234,17 @@ export async function POST(request: Request) {
       ];
     }
 
-    const evaluation = evaluateConsensus({
-      votes: votes.filter((v) => v.poll_id === pollId),
-      memberIds,
-      optionIds,
-    });
+    const evaluation = lockImmediately
+      ? {
+          status: "consensus" as const,
+          consensusOptionId: optionId,
+          allVetoed: false,
+        }
+      : evaluateConsensus({
+          votes: votes.filter((v) => v.poll_id === pollId),
+          memberIds,
+          optionIds,
+        });
 
     if (supabase && (evaluation.status === "consensus" || evaluation.status === "rerolled")) {
       const updatePayload: Record<string, unknown> = { status: evaluation.status };

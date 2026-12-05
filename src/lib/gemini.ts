@@ -21,6 +21,7 @@ import type {
   MuisEstablishment,
   PollOption,
   Profile,
+  VenueShieldEvent,
 } from "@/types/makanlah";
 
 const DECISION_MODEL = "gemini-decision-1";
@@ -160,7 +161,124 @@ interface HeuristicBanterResult {
   wants_hawker: boolean;
   needs_vegetarian: boolean;
   vegetarian_mode: VegetarianMode;
+  suggested_venue_name: string | null;
+  suggested_venue_vibe: string | null;
+  specific_venue_suggested: boolean;
   indecision_score: number;
+}
+
+const KNOWN_SG_VENUES: Array<{ name: string; pattern: RegExp; vibe: string }> = [
+  { name: "Swee Choon", pattern: /\bswee\s*choon\b/i, vibe: "dim sum & late-night casual sharing" },
+  { name: "Hai Di Lao", pattern: /\b(hai\s*di\s*lao|haidilao|hdl)\b/i, vibe: "lively hotpot & group sharing" },
+  { name: "Din Tai Fung", pattern: /\b(din\s*tai\s*fung|dtf)\b/i, vibe: "dumplings & casual Chinese dining" },
+  { name: "Genki Sushi", pattern: /\bgenki\s*sushi\b/i, vibe: "casual Japanese quick bites" },
+  { name: "Sushiro", pattern: /\bsushiro\b/i, vibe: "casual conveyor sushi" },
+  { name: "Ichiban Boshi", pattern: /\bichiban\s*(boshi|sushi)\b/i, vibe: "casual Japanese" },
+  { name: "Tim Ho Wan", pattern: /\btim\s*ho\s*wan\b/i, vibe: "dim sum & casual Chinese" },
+  { name: "Beauty in the Pot", pattern: /\bbeauty\s*in\s*the\s*pot\b/i, vibe: "collagen hotpot & group sharing" },
+  { name: "Putien", pattern: /\bputien\b/i, vibe: "casual Chinese sharing plates" },
+  { name: "Song Fa Bak Kut Teh", pattern: /\bsong\s*fa\b/i, vibe: "peppery soup & comforting local Chinese" },
+  { name: "Jumbo Seafood", pattern: /\bjumbo\s*seafood\b/i, vibe: "chilli crab & lively seafood feast" },
+  { name: "Shake Shack", pattern: /\bshake\s*shack\b/i, vibe: "trendy gourmet burgers" },
+  { name: "Five Guys", pattern: /\bfive\s*guys\b/i, vibe: "casual American burgers" },
+  { name: "Saizeriya", pattern: /\bsaizeriya\b/i, vibe: "budget casual Italian pasta" },
+  { name: "Astons", pattern: /\bastons\b/i, vibe: "casual affordable Western grill" },
+  { name: "Monster Curry", pattern: /\bmonster\s*curry\b/i, vibe: "spicy Japanese curry sharing" },
+  { name: "Marché", pattern: /\bmarche\b/i, vibe: "European market casual dining" },
+  { name: "Pita Bakery", pattern: /\bpita\s*bakery\b/i, vibe: "Mediterranean pita & vegetarian mezze" },
+  { name: "All Things Delicious", pattern: /\ball\s*things\s*delicious\b/i, vibe: "cozy Arab Street café & wholesome bowls" },
+  { name: "Singapore Zam Zam", pattern: /\bzam\s*zam\b/i, vibe: "iconic spicy murtabak & briyani" },
+  { name: "Hjh Maimunah", pattern: /\bhjh\s*maimunah\b/i, vibe: "spicy Michelin Bib nasi padang" },
+  { name: "Mackenzie Rex", pattern: /\bmackenzie\s*rex\b/i, vibe: "heritage chicken rice & zi char" },
+  { name: "Aladdin Lanzhou Beef Noodles", pattern: /\baladdin\s*lanzhou\b/i, vibe: "spicy hand-pulled noodles" },
+  { name: "Swensen's", pattern: /\bswensen'?s\b/i, vibe: "casual Western comfort & desserts" },
+  { name: "Poulet", pattern: /\bpoulet\b/i, vibe: "casual French roast chicken bistro" },
+  { name: "Tipo", pattern: /\btipo\s*(pasta|pizzeria|strada|osteria)?\b/i, vibe: "trendy artisan pasta" },
+  { name: "The Malayan Council", pattern: /\bmalayan\s*council\b/i, vibe: "fusion Malay-Western café" },
+  { name: "Working Title", pattern: /\bworking\s*title\b/i, vibe: "hipster Arab Street burger café" },
+  { name: "Positano Risto", pattern: /\bpositano\s*risto\b/i, vibe: "cozy Italian pizza & pasta" },
+  { name: "Royz et Vous", pattern: /\broyz\s*et\s*vous\b/i, vibe: "cozy specialty café & Western" },
+  { name: "4Fingers", pattern: /\b4\s*fingers\b/i, vibe: "crispy Korean fried chicken" },
+  { name: "Popeyes", pattern: /\bpopeyes\b/i, vibe: "casual fried chicken" },
+  { name: "Stuff'd", pattern: /\bstuff'?d\b/i, vibe: "quick kebabs & burritos" },
+];
+
+const GENERIC_NON_VENUE_TERMS = new Set([
+  "dim sum",
+  "sushi",
+  "ramen",
+  "japanese",
+  "chinese",
+  "malay",
+  "indian",
+  "thai",
+  "korean",
+  "western",
+  "italian",
+  "indonesian",
+  "mediterranean",
+  "vietnamese",
+  "mexican",
+  "hawker",
+  "hawker centre",
+  "food court",
+  "kopitiam",
+  "cafe",
+  "café",
+  "restaurant",
+  "buffet",
+  "hotpot",
+  "bbq",
+  "kbbq",
+  "mookata",
+  "zi char",
+  "nasi padang",
+  "nasi lemak",
+  "chicken rice",
+  "prata",
+  "briyani",
+  "biryani",
+  "pasta",
+  "pizza",
+  "burger",
+  "burgers",
+  "noodles",
+  "spicy",
+  "halal",
+  "vegetarian",
+  "vegan",
+  "anything",
+  "anywhere",
+  "singapore",
+]);
+
+function isGenericTermOrZone(candidate: string): boolean {
+  const norm = candidate.toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
+  if (!norm || norm.length < 3) return true;
+  if (GENERIC_NON_VENUE_TERMS.has(norm)) return true;
+  for (const z of SG_ZONES) {
+    if (
+      z.id === norm ||
+      z.label.toLowerCase() === norm ||
+      z.mrtName.toLowerCase() === norm ||
+      z.aliases.some((a) => a.toLowerCase() === norm)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function detectHeuristicVenueSuggestion(
+  latestText: string
+): { name: string; vibe: string } | null {
+  if (!latestText.trim()) return null;
+  for (const entry of KNOWN_SG_VENUES) {
+    if (entry.pattern.test(latestText)) {
+      return { name: entry.name, vibe: entry.vibe };
+    }
+  }
+  return null;
 }
 
 function runHeuristicBanterAnalysis(textMessages: Message[]): HeuristicBanterResult {
@@ -323,6 +441,9 @@ function runHeuristicBanterAnalysis(textMessages: Message[]): HeuristicBanterRes
 
   const readyToSuggest = passiveLoopDetected || textMessages.length >= 4 || prefCount >= 2;
 
+  const latestMsgContent = textMessages[textMessages.length - 1]?.content ?? "";
+  const venueHit = detectHeuristicVenueSuggestion(latestMsgContent);
+
   return {
     location_anchor: locationAnchor,
     location_zone: locationZone,
@@ -335,6 +456,9 @@ function runHeuristicBanterAnalysis(textMessages: Message[]): HeuristicBanterRes
     wants_hawker: wantsHawker,
     needs_vegetarian: needsVegetarian,
     vegetarian_mode: vegetarianMode,
+    suggested_venue_name: venueHit?.name ?? null,
+    suggested_venue_vibe: venueHit?.vibe ?? null,
+    specific_venue_suggested: Boolean(venueHit),
     indecision_score: indecisionScore,
   };
 }
@@ -454,6 +578,12 @@ export async function analyzeChatBanter(
   const aiBeta = getGenAIBetaClient();
   const ai = getGenAIClient();
 
+  const latestMessage = textMessages[textMessages.length - 1];
+  const latestSpeaker =
+    profiles.find((p) => p.id === latestMessage?.sender_id)?.name ||
+    latestMessage?.sender_id ||
+    "Member";
+
   const contextInput = [
     "You are analyzing a Singapore friend group chat (Singlish & English) deciding where to eat.",
     "Group Member Profiles:",
@@ -461,6 +591,9 @@ export async function analyzeChatBanter(
     "",
     "Recent Chat Messages (chronological, up to last 15):",
     formatTranscript(textMessages, profiles),
+    "",
+    `LATEST MESSAGE ONLY (evaluate specific_venue_suggested, suggested_venue_name, and suggested_venue_vibe STRICTLY on this message):`,
+    `${latestSpeaker}: ${latestMessage?.content ?? ""}`,
   ].join("\n");
 
   let decisionSignals: DecisionSignals = {
@@ -472,6 +605,8 @@ export async function analyzeChatBanter(
     wants_hawker_confidence: heuristic.wants_hawker ? 0.85 : 0.75,
     needs_vegetarian: heuristic.needs_vegetarian || profileNeedsVeg,
     needs_vegetarian_confidence: heuristic.needs_vegetarian || profileNeedsVeg ? 0.88 : 0.8,
+    specific_venue_suggested: heuristic.specific_venue_suggested,
+    specific_venue_confidence: heuristic.specific_venue_suggested ? 0.92 : 0.15,
     indecision_score: heuristic.indecision_score,
     location_zone: heuristic.location_zone,
     location_zone_confidence: heuristic.location_anchor ? 0.85 : 0.6,
@@ -484,6 +619,8 @@ export async function analyzeChatBanter(
   let extractedVetoes: string[] = heuristic.vetoed_cuisines;
   let extractedVibes: string[] = heuristic.desired_vibes;
   let extractedVegMode: VegetarianMode = heuristic.vegetarian_mode;
+  let extractedVenueName: string | null = heuristic.suggested_venue_name;
+  let extractedVenueVibe: string | null = heuristic.suggested_venue_vibe;
 
   if (aiBeta && ai) {
     const decisionPromise = aiBeta.decisions.create({
@@ -530,6 +667,17 @@ export async function analyzeChatBanter(
             true_description:
               "Someone asks for vegetarian, vegan, plant-based, veg options, veg-only, veggie, or no meat.",
             false_description: "No vegetarian, vegan, or meatless dining requirement mentioned.",
+          },
+        },
+        specific_venue_suggested: {
+          type: "noul",
+          instructions:
+            "Evaluate ONLY the LATEST MESSAGE ONLY section. Does that latest message propose or suggest eating at a specific named restaurant, eatery, cafe, or dining chain (e.g., 'Swee Choon', 'Hai Di Lao', 'Din Tai Fung', 'Genki Sushi', 'Pita Bakery', 'Zam Zam')? Return FALSE for generic food types ('dim sum', 'sushi', 'hawker'), neighborhoods ('Bugis', 'Orchard'), or general budgets/vibes.",
+          criteria: {
+            true_description:
+              "The latest message explicitly names a specific restaurant, cafe, eatery, or food chain.",
+            false_description:
+              "The latest message only mentions generic cuisines, neighborhoods, budgets, vibes, or stalling phrases without naming a specific venue.",
           },
         },
         indecision_level: {
@@ -610,6 +758,16 @@ export async function analyzeChatBanter(
               description:
                 "'fully_vegetarian' if someone wants a strictly 100% vegetarian/vegan restaurant, 'veg_options' if someone needs vegetarian-friendly options alongside regular dishes, or 'none' if not mentioned.",
             },
+            suggested_venue_name: {
+              type: ["string", "null"],
+              description:
+                "Evaluate STRICTLY the LATEST MESSAGE ONLY. If it proposes a specific named restaurant, cafe, or dining chain (e.g. 'Swee Choon', 'Hai Di Lao', 'Din Tai Fung', 'Pita Bakery'), extract its clean venue name; otherwise null. NEVER extract neighborhoods ('Bugis') or generic cuisines ('dim sum', 'sushi', 'hawker').",
+            },
+            suggested_venue_vibe: {
+              type: ["string", "null"],
+              description:
+                "If suggested_venue_name is non-null, a short 3-6 word description of that venue's cuisine & dining vibe (e.g. 'dim sum & casual late-night', 'lively hotpot sharing'), otherwise null.",
+            },
           },
           required: [
             "location_anchor",
@@ -617,6 +775,8 @@ export async function analyzeChatBanter(
             "vetoed_cuisines",
             "desired_vibes",
             "vegetarian_mode",
+            "suggested_venue_name",
+            "suggested_venue_vibe",
           ],
         },
       },
@@ -630,6 +790,7 @@ export async function analyzeChatBanter(
       const readyAns = answers.ready_to_suggest;
       const hawkerAns = answers.wants_hawker;
       const vegAns = answers.needs_vegetarian;
+      const venueAns = answers.specific_venue_suggested;
       const indecisionAns = answers.indecision_level;
       const locAns = answers.location_zone;
       const budgetAns = answers.budget_tier;
@@ -645,6 +806,12 @@ export async function analyzeChatBanter(
           ? vegAns.noul
           : heuristic.needs_vegetarian || profileNeedsVeg
             ? 0.88
+            : 0.1;
+      const venueProb =
+        venueAns?.type === "noul"
+          ? venueAns.noul
+          : heuristic.specific_venue_suggested
+            ? 0.92
             : 0.1;
       const normIndecision =
         indecisionAns?.type === "score"
@@ -664,6 +831,13 @@ export async function analyzeChatBanter(
         needs_vegetarian: vegProb >= 0.55 || heuristic.needs_vegetarian || profileNeedsVeg,
         needs_vegetarian_confidence:
           vegAns?.type === "noul" ? Number(vegAns.confidence.toFixed(2)) : 0.82,
+        specific_venue_suggested: venueProb >= 0.6 || heuristic.specific_venue_suggested,
+        specific_venue_confidence:
+          venueAns?.type === "noul"
+            ? Number(venueAns.noul.toFixed(2))
+            : heuristic.specific_venue_suggested
+              ? 0.92
+              : 0.15,
         indecision_score: Number(normIndecision.toFixed(2)),
         location_zone: locAns?.type === "choice" ? locAns.choice : heuristic.location_zone,
         location_zone_confidence:
@@ -682,6 +856,8 @@ export async function analyzeChatBanter(
         vetoed_cuisines?: string[];
         desired_vibes?: string[];
         vegetarian_mode?: VegetarianMode;
+        suggested_venue_name?: string | null;
+        suggested_venue_vibe?: string | null;
       }>(text);
 
       if (parsed) {
@@ -718,6 +894,16 @@ export async function analyzeChatBanter(
             extractedVegMode = "veg_options";
           } else {
             extractedVegMode = "none";
+          }
+        }
+        if (
+          typeof parsed.suggested_venue_name === "string" &&
+          parsed.suggested_venue_name.trim() &&
+          !isGenericTermOrZone(parsed.suggested_venue_name)
+        ) {
+          extractedVenueName = parsed.suggested_venue_name.trim();
+          if (typeof parsed.suggested_venue_vibe === "string" && parsed.suggested_venue_vibe.trim()) {
+            extractedVenueVibe = parsed.suggested_venue_vibe.trim();
           }
         }
       }
@@ -762,6 +948,11 @@ export async function analyzeChatBanter(
     indecision_score: Number(finalIndecision.toFixed(2)),
   };
 
+  if (extractedVenueName && isGenericTermOrZone(extractedVenueName)) {
+    extractedVenueName = null;
+    extractedVenueVibe = null;
+  }
+
   return {
     hard_constraints: hardConstraints.length > 0 ? hardConstraints : ["MUIS_HALAL"],
     location_anchor: extractedLocation,
@@ -773,6 +964,8 @@ export async function analyzeChatBanter(
     wants_hawker: decisionSignals.wants_hawker,
     needs_vegetarian: finalNeedsVegetarian,
     vegetarian_mode: finalVegMode,
+    suggested_venue_name: extractedVenueName,
+    suggested_venue_vibe: extractedVenueVibe,
     indecision_score: decisionSignals.indecision_score,
     last_analyzed_message_at: lastAnalyzedAt,
     decisions: decisionSignals,
@@ -1812,4 +2005,357 @@ export async function recommendVerifiedSpots(params: {
 
   // Run Decisions API Candidate Verification in parallel across the final 3-4 options
   return attachDecisionVerification(selectedOptions.slice(0, 4), constraints, profiles);
+}
+
+export async function checkVenueAndBuildSwaps(params: {
+  venueName: string;
+  venueVibe?: string | null;
+  constraints: ActiveConstraints;
+  profiles: Profile[];
+  matchedMuis: MuisEstablishment[];
+  matchedCurated: CuratedRestaurant[];
+  nearbyCurated: CuratedRestaurant[];
+  nearbyMuis: MuisEstablishment[];
+  triggeredByMessageId?: string;
+}): Promise<VenueShieldEvent> {
+  const {
+    venueName,
+    venueVibe,
+    constraints,
+    profiles,
+    matchedMuis,
+    matchedCurated,
+    nearbyCurated,
+    nearbyMuis,
+    triggeredByMessageId,
+  } = params;
+
+  const hardConstraints = extractHardConstraints(profiles, constraints);
+  const isHalalLocked = hardConstraints.some(
+    (c) => c.toUpperCase().includes("MUIS") || c.toUpperCase().includes("HALAL")
+  );
+  const isVegActive = Boolean(
+    hardConstraints.includes("VEGETARIAN") ||
+      constraints.needs_vegetarian ||
+      (constraints.vegetarian_mode && constraints.vegetarian_mode !== "none")
+  );
+  const preferFullyVeg = constraints.vegetarian_mode === "fully_vegetarian";
+
+  // 1. Deterministic truth check FIRST
+  const matchedHalalCurated = matchedCurated.find((c) => c.is_muis_halal);
+  const isHalalOk = !isHalalLocked || Boolean(matchedHalalCurated) || matchedMuis.length > 0;
+
+  let isVegOk = true;
+  if (isVegActive) {
+    if (matchedCurated.length > 0) {
+      isVegOk = matchedCurated.some((c) =>
+        preferFullyVeg ? c.is_fully_vegetarian : c.is_fully_vegetarian || c.has_vegetarian_options
+      );
+    } else if (isHalalLocked && matchedMuis.length === 0) {
+      isVegOk = false;
+    } else if (preferFullyVeg) {
+      isVegOk = /\b(veg|vegetarian|vegan|pita|salad|green|plant)\b/i.test(venueName);
+    }
+  }
+
+  const certNumber =
+    matchedHalalCurated?.muis_cert_number || matchedMuis[0]?.cert_number || null;
+
+  if (isHalalOk && isVegOk) {
+    const reason = isHalalLocked
+      ? `${venueName} is Halal (MUIS Certified)${certNumber ? ` · Cert #${certNumber}` : ""} — good to go!`
+      : `${venueName} fits the group's dietary needs — good to go!`;
+
+    return {
+      venue_name: venueName,
+      status: "verified_ok",
+      reason,
+      cert_number: certNumber,
+      triggered_by_message_id: triggeredByMessageId,
+    };
+  }
+
+  // 2. Build 2 same-vibe verified Halal (MUIS Certified) swap options
+  const zone = resolveSgZone(constraints.location_anchor, constraints.decisions?.location_zone);
+
+  const curatedSwapPool = nearbyCurated
+    .filter((r) => !isExcludedVenue(r.name, [venueName]))
+    .filter((r) => (!isHalalLocked ? true : r.is_muis_halal))
+    .filter((r) => (!isVegActive ? true : r.is_fully_vegetarian || r.has_vegetarian_options))
+    .filter(
+      (r) =>
+        !matchesSilentDietaryRestriction(
+          `${r.name} ${r.cuisine ?? ""} ${(r.signature_dishes ?? []).join(" ")}`,
+          hardConstraints
+        )
+    )
+    .sort((a, b) => {
+      if (preferFullyVeg) {
+        const aFull = a.is_fully_vegetarian ? 0 : 1;
+        const bFull = b.is_fully_vegetarian ? 0 : 1;
+        if (aFull !== bFull) return aFull - bFull;
+      }
+      return (
+        haversineKm(zone.lat, zone.lng, a.lat, a.lng) -
+        haversineKm(zone.lat, zone.lng, b.lat, b.lng)
+      );
+    });
+
+  const curatedNames = new Set(curatedSwapPool.map((c) => c.name.toLowerCase().trim()));
+  const muisSwapPool = nearbyMuis
+    .filter((r) => !isExcludedVenue(r.outlet_name, [venueName]))
+    .filter((r) => !curatedNames.has(r.outlet_name.toLowerCase().trim()))
+    .filter(
+      (r) =>
+        !matchesSilentDietaryRestriction(
+          `${r.outlet_name} ${r.cert_type ?? ""}`,
+          hardConstraints
+        )
+    );
+
+  const swapOptions: PollOption[] = [];
+  const ai = getGenAIClient();
+
+  const shortlistCurated = curatedSwapPool.slice(0, 16).map((r) => ({
+    candidate_id: `curated:${r.id}`,
+    name: r.name,
+    address: r.address,
+    cuisine: r.cuisine,
+    avg_price_sgd: r.avg_price_sgd,
+    vibes: r.vibes,
+    signature_dishes: r.signature_dishes,
+    is_muis_halal: r.is_muis_halal,
+    muis_cert_number: r.muis_cert_number,
+    is_fully_vegetarian: r.is_fully_vegetarian,
+    has_vegetarian_options: r.has_vegetarian_options,
+    distance_km: Number(haversineKm(zone.lat, zone.lng, r.lat, r.lng).toFixed(2)),
+  }));
+
+  const shortlistMuis = muisSwapPool.slice(0, curatedSwapPool.length >= 4 ? 4 : 10).map((r) => ({
+    candidate_id: `muis:${r.id}`,
+    name: r.outlet_name,
+    address: r.address,
+    cert_type: r.cert_type,
+    muis_cert_number: r.cert_number ?? null,
+    distance_km: Number(haversineKm(zone.lat, zone.lng, r.lat, r.lng).toFixed(2)),
+  }));
+
+  const combinedSwapShortlist = [...shortlistCurated, ...shortlistMuis];
+
+  if (ai && combinedSwapShortlist.length > 0) {
+    try {
+      const vibeContext = venueVibe
+        ? `${venueName} (${venueVibe})`
+        : venueName;
+      const prompt = [
+        `A friend suggested eating at ${vibeContext} in Singapore, near ${zone.label}.`,
+        isHalalLocked
+          ? `Select EXACTLY 2 verified Halal (MUIS Certified) swap options strictly from the shortlist below that best match the cuisine/dining vibe of ${vibeContext}.`
+          : `Select EXACTLY 2 verified swap options strictly from the shortlist below that best match the cuisine/dining vibe of ${vibeContext}.`,
+        isVegActive
+          ? "Every chosen swap MUST also support vegetarian diners (prefer is_fully_vegetarian or has_vegetarian_options)."
+          : "",
+        "NEVER invent venues outside the shortlist. NEVER blame any friend. Keep why_it_works to 1 crisp sentence (max 15-18 words) explaining how it matches the vibe!",
+        "",
+        "Verified Swap Shortlist:",
+        JSON.stringify(combinedSwapShortlist, null, 2),
+        "",
+        `Return ONLY JSON: { "recommendations": [{ "candidate_id", "name", "cuisine", "price_signal", "opening_hours", "vibe_tags", "why_it_works", "nearest_mrt", "walking_mins", "maps_url" }] }`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      const interaction = await ai.interactions.create({
+        model: RECOMMEND_MODEL,
+        input: prompt,
+        tools: [{ type: "google_maps", latitude: zone.lat, longitude: zone.lng }],
+      });
+
+      const citations = extractPlaceCitations(interaction);
+      const parsed = parseJsonFromText<{ recommendations?: HydrogenRecommendationItem[] }>(
+        extractTextFromInteraction(interaction)
+      );
+
+      const usedIds = new Set<string>();
+      for (const item of parsed?.recommendations ?? []) {
+        if (swapOptions.length >= 2) break;
+        const rawId = (item.candidate_id || item.muis_id || "").trim();
+        const normName = (item.name || "").toLowerCase().trim();
+
+        const matchedC =
+          curatedSwapPool.find((r) => rawId === `curated:${r.id}` || rawId === r.id) ||
+          curatedSwapPool.find(
+            (r) =>
+              r.name.toLowerCase().trim() === normName ||
+              (normName.length > 3 && r.name.toLowerCase().includes(normName))
+          );
+
+        if (matchedC && !usedIds.has(`curated:${matchedC.id}`)) {
+          usedIds.add(`curated:${matchedC.id}`);
+          const distKm = haversineKm(zone.lat, zone.lng, matchedC.lat, matchedC.lng);
+          const citedUrl = findMatchingCitationUrl(matchedC.name, citations);
+          const defaultPrice =
+            typeof matchedC.avg_price_sgd === "number" && Number.isFinite(matchedC.avg_price_sgd)
+              ? `~$${Math.round(matchedC.avg_price_sgd)} / pax`
+              : "$14–$24 / pax";
+
+          swapOptions.push({
+            id: `opt-swap-${matchedC.id.slice(0, 12)}`,
+            name: matchedC.name,
+            badge_type: matchedC.is_muis_halal ? "muis_verified" : "maps_grounded",
+            badge_label: matchedC.is_muis_halal ? "Halal · MUIS Certified" : "Curated Pick",
+            address: matchedC.address,
+            postal_code: matchedC.postal_code,
+            lat: matchedC.lat,
+            lng: matchedC.lng,
+            cuisine: item.cuisine?.trim() || matchedC.cuisine || "Halal (MUIS Certified)",
+            price_signal: item.price_signal?.trim() || defaultPrice,
+            opening_hours: item.opening_hours?.trim() || "Open · 11:00 AM – 10:00 PM",
+            vibe_tags:
+              Array.isArray(item.vibe_tags) && item.vibe_tags.length > 0
+                ? item.vibe_tags.slice(0, 3).map(String)
+                : Array.isArray(matchedC.vibes) && matchedC.vibes.length > 0
+                  ? matchedC.vibes.slice(0, 3)
+                  : ["Halal (MUIS)", zone.label],
+            why_it_works:
+              item.why_it_works?.trim() ||
+              `Similar ${venueVibe || "casual"} vibe near ${zone.label}, Halal (MUIS certified).`,
+            maps_url:
+              citedUrl ||
+              (item.maps_url && item.maps_url.startsWith("https://")
+                ? item.maps_url
+                : buildGoogleMapsPlaceUrl(matchedC.name, matchedC.address, matchedC.lat, matchedC.lng)),
+            nearest_mrt: item.nearest_mrt?.trim() || zone.mrtName,
+            walking_mins:
+              typeof item.walking_mins === "number" && Number.isFinite(item.walking_mins)
+                ? Math.max(1, Math.round(item.walking_mins))
+                : estimateWalkMins(distKm),
+            muis_cert_type:
+              matchedC.halal_status || (matchedC.is_muis_halal ? "Eating Establishment" : null),
+            muis_cert_number: matchedC.muis_cert_number,
+            muis_expiry: matchedC.muis_verified_as_of,
+            is_fully_vegetarian: matchedC.is_fully_vegetarian,
+            has_vegetarian_options: matchedC.has_vegetarian_options,
+            signature_dishes:
+              Array.isArray(matchedC.signature_dishes) && matchedC.signature_dishes.length > 0
+                ? matchedC.signature_dishes.slice(0, 4)
+                : undefined,
+          });
+          continue;
+        }
+
+        const matchedM =
+          muisSwapPool.find((r) => rawId === `muis:${r.id}` || rawId === r.id) ||
+          muisSwapPool.find(
+            (r) =>
+              r.outlet_name.toLowerCase().trim() === normName ||
+              (normName.length > 3 && r.outlet_name.toLowerCase().includes(normName))
+          );
+
+        if (matchedM && !usedIds.has(`muis:${matchedM.id}`)) {
+          usedIds.add(`muis:${matchedM.id}`);
+          const distKm = haversineKm(zone.lat, zone.lng, matchedM.lat, matchedM.lng);
+          const citedUrl = findMatchingCitationUrl(matchedM.outlet_name, citations);
+
+          swapOptions.push({
+            id: `opt-swap-${matchedM.id.slice(0, 12)}`,
+            name: matchedM.outlet_name,
+            badge_type: "muis_verified",
+            badge_label: "Halal · MUIS Certified",
+            address: matchedM.address,
+            postal_code: matchedM.postal_code,
+            lat: matchedM.lat,
+            lng: matchedM.lng,
+            cuisine: item.cuisine?.trim() || matchedM.cert_type || "Halal (MUIS Certified)",
+            price_signal: item.price_signal?.trim() || "$14–$24 / pax",
+            opening_hours: item.opening_hours?.trim() || "Open · 11:00 AM – 10:00 PM",
+            vibe_tags:
+              Array.isArray(item.vibe_tags) && item.vibe_tags.length > 0
+                ? item.vibe_tags.slice(0, 3).map(String)
+                : ["Halal (MUIS)", zone.label],
+            why_it_works:
+              item.why_it_works?.trim() ||
+              `Similar ${venueVibe || "casual"} vibe near ${zone.label}, Halal (MUIS certified).`,
+            maps_url:
+              citedUrl ||
+              (item.maps_url && item.maps_url.startsWith("https://")
+                ? item.maps_url
+                : buildGoogleMapsPlaceUrl(
+                    matchedM.outlet_name,
+                    matchedM.address,
+                    matchedM.lat,
+                    matchedM.lng
+                  )),
+            nearest_mrt: item.nearest_mrt?.trim() || zone.mrtName,
+            walking_mins:
+              typeof item.walking_mins === "number" && Number.isFinite(item.walking_mins)
+                ? Math.max(1, Math.round(item.walking_mins))
+                : estimateWalkMins(distKm),
+            muis_cert_type: matchedM.cert_type,
+            muis_cert_number: matchedM.cert_number ?? null,
+            muis_expiry: matchedM.expiry_date,
+          });
+        }
+      }
+    } catch (err) {
+      console.error("[MakanLah] gemini-4-hydrogen swap selection failed, using fast fallback:", err);
+    }
+  }
+
+  // Deterministic top-up to 2 verified swap options
+  const usedSwapNames = new Set(swapOptions.map((o) => o.name.toLowerCase().trim()));
+  for (const row of curatedSwapPool) {
+    if (swapOptions.length >= 2) break;
+    const key = row.name.toLowerCase().trim();
+    if (usedSwapNames.has(key)) continue;
+    usedSwapNames.add(key);
+    const opt = buildFallbackOptionFromCuratedRow(row, zone, constraints, profiles);
+    swapOptions.push({
+      ...opt,
+      id: `opt-swap-${row.id.slice(0, 12)}`,
+      why_it_works: `Similar ${venueVibe || "casual"} vibe near ${zone.label}, Halal (MUIS certified).`,
+    });
+  }
+  for (const row of muisSwapPool) {
+    if (swapOptions.length >= 2) break;
+    const key = row.outlet_name.toLowerCase().trim();
+    if (usedSwapNames.has(key)) continue;
+    usedSwapNames.add(key);
+    const opt = buildFallbackOptionFromMuisRow(row, zone, constraints, profiles);
+    swapOptions.push({
+      ...opt,
+      id: `opt-swap-${row.id.slice(0, 12)}`,
+      why_it_works: `Similar ${venueVibe || "casual"} vibe near ${zone.label}, Halal (MUIS certified).`,
+    });
+  }
+
+  // Local demo fallback if DB pools were empty
+  if (swapOptions.length < 2) {
+    const demoCandidates = [...CACHED_DEMO_POLL_OPTIONS, ...CACHED_DEMO_REROLL_OPTIONS]
+      .filter((o) => o.badge_type === "muis_verified")
+      .filter((o) => !isExcludedVenue(o.name, [venueName]))
+      .filter((o) => (!isVegActive ? true : o.is_fully_vegetarian || o.has_vegetarian_options));
+    for (const opt of demoCandidates) {
+      if (swapOptions.length >= 2) break;
+      const key = opt.name.toLowerCase().trim();
+      if (usedSwapNames.has(key)) continue;
+      usedSwapNames.add(key);
+      swapOptions.push({
+        ...opt,
+        id: `opt-swap-${opt.id}`,
+      });
+    }
+  }
+
+  const diplomaticReason = !isHalalOk
+    ? `${venueName} isn't Halal (MUIS Certified) — here are 2 verified Halal spots nearby with a similar vibe.`
+    : `${venueName} has limited vegetarian options — here are 2 verified veg-friendly Halal spots nearby with a similar vibe.`;
+
+  return {
+    venue_name: venueName,
+    status: "needs_swap",
+    reason: diplomaticReason,
+    swap_options: swapOptions.slice(0, 2),
+    triggered_by_message_id: triggeredByMessageId,
+  };
 }

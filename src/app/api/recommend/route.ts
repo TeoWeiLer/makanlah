@@ -25,6 +25,7 @@ interface RecommendBody {
   roomId?: string;
   excludeVenues?: string[];
   useFallback?: boolean;
+  customOptions?: PollOption[];
   constraints?: ActiveConstraints;
   profiles?: Profile[];
 }
@@ -145,6 +146,10 @@ export async function POST(request: Request) {
     const roomId = body.roomId?.trim() || DEMO_ROOM.id;
     const excludeVenues = Array.isArray(body.excludeVenues) ? body.excludeVenues : [];
     const useFallback = Boolean(body.useFallback);
+    const customOptions =
+      Array.isArray(body.customOptions) && body.customOptions.length > 0
+        ? body.customOptions
+        : null;
 
     const supabase = getSupabaseServerClient();
 
@@ -152,7 +157,7 @@ export async function POST(request: Request) {
     let profiles: Profile[] = body.profiles?.length ? body.profiles : DEMO_PROFILES;
     let fallbackMemberId = profiles[0]?.id ?? "weilin";
 
-    if (supabase) {
+    if (supabase && !customOptions) {
       const [roomRes, profilesRes] = await Promise.all([
         supabase.from("rooms").select("member_ids, active_constraints").eq("id", roomId).single(),
         supabase.from("profiles").select("*"),
@@ -174,6 +179,15 @@ export async function POST(request: Request) {
           fallbackMemberId = String((profilesRes.data[0] as Record<string, unknown>).id);
         }
       }
+    } else if (supabase && customOptions) {
+      const roomRes = await supabase
+        .from("rooms")
+        .select("member_ids")
+        .eq("id", roomId)
+        .single();
+      if (!roomRes.error && Array.isArray(roomRes.data?.member_ids) && roomRes.data.member_ids.length > 0) {
+        fallbackMemberId = String(roomRes.data.member_ids[0]);
+      }
     }
 
     const zone = resolveSgZone(constraints.location_anchor, constraints.decisions?.location_zone);
@@ -192,7 +206,11 @@ export async function POST(request: Request) {
     let outOfZoneNote: string | null = null;
     let muisScannedCount = 38;
 
-    if (useFallback) {
+    if (customOptions) {
+      // Instant swap poll creation (<300ms) from Awkwardness Shield CTA
+      options = customOptions;
+      muisScannedCount = 3747;
+    } else if (useFallback) {
       options = pickCachedFallbackOptions(excludeVenues);
     } else {
       let curatedRestaurants: CuratedRestaurant[] = [];
