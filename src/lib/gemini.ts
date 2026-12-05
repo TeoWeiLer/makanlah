@@ -2166,9 +2166,36 @@ export async function checkVenueAndBuildSwaps(params: {
         .join("\n");
 
       const interaction = await ai.interactions.create({
-        model: RECOMMEND_MODEL,
+        model: EXTRACTION_MODEL,
         input: prompt,
-        tools: [{ type: "google_maps", latitude: zone.lat, longitude: zone.lng }],
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: {
+            type: "object",
+            properties: {
+              recommendations: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    candidate_id: { type: "string" },
+                    name: { type: "string" },
+                    cuisine: { type: "string" },
+                    price_signal: { type: "string" },
+                    opening_hours: { type: "string" },
+                    vibe_tags: { type: "array", items: { type: "string" } },
+                    why_it_works: { type: "string" },
+                    nearest_mrt: { type: "string" },
+                    walking_mins: { type: "number" },
+                  },
+                  required: ["candidate_id", "name", "why_it_works"],
+                },
+              },
+            },
+            required: ["recommendations"],
+          },
+        },
       });
 
       const citations = extractPlaceCitations(interaction);
